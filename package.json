@@ -1,0 +1,13 @@
+{
+  "name": "nhip-song-can-cau-multiplayer",
+  "version": "2.0.0",
+  "description": "Nhịp Sóng Cần Câu — Trò chơi câu cá WebGL 3D & Multiplayer WebSocket thuần Node.js (0 thư viện ngoài)",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

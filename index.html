@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1929" />
+  <title>Nhịp Sóng Cần Câu — Trò Chơi Câu Cá 3D / HTML5</title>
+  <link rel="stylesheet" href="./css/style.css?v=21" />
+</head>
+<body>
+  <div id="game-root" class="game-root">
+    <!-- Pure WebGL 3D Scenery & Planar Reflective Water Layer (zero external CDN) -->
+    <canvas id="bg-3d-canvas" class="bg-3d-canvas" aria-hidden="true"></canvas>
+    <!-- Full-viewport interactive 2D Gameplay, Angler & Diegetic UI Canvas -->
+    <canvas id="game-canvas" class="game-canvas" aria-label="Khung hình trò chơi câu cá"></canvas>
+
+    <!-- Minimalist Top HUD -->
+    <header id="hud-top" class="hud-top hidden">
+      <div class="hud-group hud-left">
+        <button id="btn-hud-zone" class="hud-pill hud-zone-pill" type="button" title="Đổi hồ câu / Mở Bản đồ (M)">
+          <span class="pill-dot"></span>
+          <span id="hud-zone-name">Hồ Tĩnh</span>
+          <span class="pill-caret">▾</span>
+        </button>
+        <button id="btn-hud-spot" class="hud-pill hud-spot-pill" type="button" title="Quay số chọn ô câu ngẫu nhiên (phím L)">
+          <span>🎰</span>
+          <span id="hud-spot-text">Ô #1/16</span>
+        </button>
+        <div id="hud-time-pill" class="hud-pill hud-time-pill" title="Chu kỳ ngày/đêm (thời gian thật/2: 12 giờ thực = 1 ngày, 30 phút = 1 giờ) & Thời tiết đồng bộ theo phòng">
+          <span id="hud-weather-icon">☀️</span>
+          <span id="hud-clock">07:45</span>
+          <span class="pill-sep">·</span>
+          <span id="hud-weather-label">Nắng đẹp</span>
+          <span id="hud-sync-dot" class="hud-sync-dot hidden" title="Đang đồng bộ giờ, thời tiết & giá Chợ cá chung theo phòng">🌐</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="hud-pill hud-level-pill" title="Cấp độ & Kinh nghiệm">
+          <span class="lvl-badge">Cấp <strong id="hud-level">1</strong></span>
+          <div class="xp-track">
+            <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="hud-pill hud-coins-pill" title="Xu hiện có">
+          <span class="coin-icon">🪙</span>
+          <strong id="hud-coins">0</strong>
+        </div>
+
+        <nav class="hud-actions" aria-label="Điều hướng">
+          <button id="btn-voice-mic" class="icon-btn voice-mic-btn" type="button" title="Bật / Tắt Mic nói chuyện trong phòng (phím U)">
+            <span id="voice-mic-icon">🎙️</span><span id="voice-mic-label" class="btn-label">Mic tắt</span>
+          </button>
+          <button id="btn-voice-deafen" class="icon-btn voice-deafen-btn" type="button" title="Tắt / Bật loa phòng để tránh bị làm phiền (phím Y)">
+            <span id="voice-deafen-icon">🔊</span><span id="voice-deafen-label" class="btn-label">Loa</span>
+          </button>
+          <button id="btn-camera" class="icon-btn" type="button" title="Đổi 3 Góc nhìn: Góc 3 / Góc 1 / Góc nghiêng 90° từ xa (phím C, 1, 2, 3)">
+            <span>👁</span><span id="camera-label" class="btn-label">Góc 3</span>
+          </button>
+          <button id="btn-sonar" class="icon-btn icon-only" type="button" title="Bật / Tắt Máy dò cá siêu âm Sonar (phím Z)" aria-label="Máy dò cá siêu âm">
+            <span>📡</span>
+          </button>
+          <button id="btn-headlamp" class="icon-btn icon-only" type="button" title="Bật / Tắt Đèn pin đội đầu khi câu ở Góc 1 (phím K)" aria-label="Đèn pin đội đầu">
+            <span>🔦</span>
+          </button>
+          <button id="btn-mute" class="icon-btn icon-only" type="button" title="Bật / Tắt âm thanh (V)" aria-label="Âm thanh">
+            <span id="mute-icon">🔊</span>
+          </button>
+          <div id="hud-menu-wrap" class="hud-menu-wrap">
+            <button id="btn-hud-menu" class="icon-btn hud-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" title="Mở vòng chọn: Kho đồ, Cửa hàng, Sổ tay, Bản đồ, Quay số ô, Phòng">
+              <span>🧭</span>
+              <span class="btn-label">Danh mục</span>
+              <span class="hud-menu-caret">▾</span>
+            </button>
+            <div id="hud-menu-dropdown" class="hud-menu-dropdown hidden" role="menu" aria-label="Vòng chọn tiện ích">
+              <div class="hud-wheel-ring" aria-hidden="true"></div>
+              <button id="btn-hud-menu-close" class="hud-wheel-center" type="button" title="Đóng vòng chọn (Esc)">
+                <strong id="hud-menu-center-title">Danh mục</strong>
+                <small id="hud-menu-center-sub">Chọn mục · ✕</small>
+              </button>
+              <button id="btn-inventory" class="hud-menu-item hud-wheel-slot-0" type="button" role="menuitem" data-wheel-title="Kho đồ" data-wheel-sub="Trang bị & sửa chữa">
+                <span class="hud-menu-ico">🎒</span>
+                <span class="hud-wheel-label">Kho đồ</span>
+                <kbd class="hud-menu-key">I</kbd>
+              </button>
+              <button id="btn-shop" class="hud-menu-item hud-wheel-slot-1" type="button" role="menuitem" data-wheel-title="Cửa hàng" data-wheel-sub="Cần, mồi, vợt">
+                <span class="hud-menu-ico">🛒</span>
+                <span class="hud-wheel-label">Cửa hàng</span>
+                <kbd class="hud-menu-key">B</kbd>
+              </button>
+              <button id="btn-hub" class="hud-menu-item hud-wheel-slot-2" type="button" role="menuitem" data-wheel-title="Trung tâm" data-wheel-sub="Chợ, Nhiệm vụ, Bể cá">
+                <span class="hud-menu-ico">🏆</span>
+                <span class="hud-wheel-label">Trung tâm</span>
+                <kbd class="hud-menu-key">H</kbd>
+              </button>
+              <button id="btn-journal" class="hud-menu-item hud-wheel-slot-3" type="button" role="menuitem" data-wheel-title="Sổ tay cá" data-wheel-sub="62 loài & kỷ lục">
+                <span class="hud-menu-ico">📖</span>
+                <span class="hud-wheel-label">Sổ tay</span>
+                <kbd class="hud-menu-key">J</kbd>
+              </button>
+              <button id="btn-map" class="hud-menu-item hud-wheel-slot-4" type="button" role="menuitem" data-wheel-title="Bản đồ" data-wheel-sub="8 hồ & vé giờ">
+                <span class="hud-menu-ico">🗺️</span>
+                <span class="hud-wheel-label">Bản đồ</span>
+                <kbd class="hud-menu-key">M</kbd>
+              </button>
+              <button id="btn-menu-spot" class="hud-menu-item hud-wheel-slot-5" type="button" role="menuitem" data-wheel-title="Quay số ô" data-wheel-sub="Chọn ô 1–20">
+                <span class="hud-menu-ico">🎰</span>
+                <span class="hud-wheel-label">Ô câu</span>
+                <kbd class="hud-menu-key">L</kbd>
+              </button>
+              <button id="btn-multiplayer" class="hud-menu-item hud-wheel-slot-6 mp-hud-btn" type="button" role="menuitem" data-wheel-title="Phòng câu" data-wheel-sub="Chat, Giải đấu & Mic">
+                <span id="mp-status-dot" class="hud-menu-ico">⚪</span>
+                <span id="mp-hud-label" class="hud-wheel-label">Phòng</span>
+                <kbd class="hud-menu-key">T</kbd>
+              </button>
+            </div>
+          </div>
+          <button id="btn-pause" class="icon-btn" type="button" title="Cài đặt, Sao lưu Server, Hiệu ứng thời tiết & D-Pad Mobile (P / Esc)" aria-label="Cài đặt & Tạm dừng">
+            <span>⚙️</span><span class="btn-label">Cài đặt</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Left Docked Stack: Angler Status + Fish Finder Sonar (never overlap each other or top bar!) -->
+    <div id="hud-left-rail" class="hud-left-rail">
+      <!-- Angler status: hunger / thirst / energy + fishing time ticket + equipped bait -->
+      <aside id="angler-panel" class="angler-panel hidden" aria-label="Tình trạng cần thủ">
+        <div class="angler-head">
+          <span class="angler-title">🧑‍🎣 Cần thủ</span>
+          <span id="angler-mood" class="angler-mood">Khỏe khoắn</span>
+        </div>
+        <div class="need-row" title="Độ no — ăn bằng phím E">
+          <span class="need-icon">🍙</span><span class="need-name">Đói</span>
+          <div class="need-track"><div id="bar-hunger-fill" class="need-fill"></div></div>
+          <span id="bar-hunger-val" class="need-val">90</span>
+        </div>
+        <div class="need-row" title="Độ no nước — uống bằng phím Q">
+          <span class="need-icon">💧</span><span class="need-name">Khát</span>
+          <div class="need-track"><div id="bar-thirst-fill" class="need-fill need-blue"></div></div>
+          <span id="bar-thirst-val" class="need-val">90</span>
+        </div>
+        <div class="need-row" title="Thể lực — hồi khi nghỉ & ăn uống đủ (trời nắng gắt hao nhanh hơn)">
+          <span class="need-icon">⚡</span><span class="need-name">Thể lực</span>
+          <div class="need-track"><div id="bar-energy-fill" class="need-fill need-gold"></div></div>
+          <span id="bar-energy-val" class="need-val">95</span>
+        </div>
+        <button id="btn-session" class="session-btn" type="button" title="Mở Bản đồ để mua / gia hạn giờ câu">
+          <span id="session-text">🎣 Hồ Tĩnh · Miễn phí</span>
+        </button>
+        <button id="btn-bait-pill" class="session-btn bait-btn" type="button" title="Mở cửa hàng chọn mồi">
+          <span id="bait-text">🍞 Cơm nguội ∞</span>
+        </button>
+        <button id="btn-rig-mode" class="session-btn rig-btn" type="button" title="Đổi tầng phao (Nổi / Lửng / Đáy) hoặc Rê Lure (phím X)">
+          <span id="rig-mode-text">⚓ Lửng (X)</span>
+        </button>
+        <button id="btn-durability-pill" class="session-btn dur-btn hidden" type="button" title="Mở Kho đồ (I) để bảo dưỡng cần & dây câu">
+          <span id="durability-text">🔧 Bền 100%</span>
+        </button>
+      </aside>
+
+      <!-- Live Ultrasonic Fish Finder / Sonar Panel (key Z) -->
+      <aside id="sonar-panel" class="sonar-panel hidden" aria-label="Máy dò cá siêu âm">
+        <div class="sonar-head">
+          <span>📡 Máy dò cá (Z)</span>
+          <button id="btn-sonar-close" class="hud-chat-mini-btn" type="button" aria-label="Đóng Sonar">✕</button>
+        </div>
+        <canvas id="sonar-canvas" width="208" height="126"></canvas>
+        <div id="sonar-status" class="sonar-status">🎯 Đang quét đáy hồ...</div>
+      </aside>
+    </div>
+
+    <!-- Center Top Banners Stack: World Event, Tournament, Co-op Assist & Spot Swap (auto-stacked cleanly!) -->
+    <div id="hud-center-banners" class="hud-center-banners">
+      <button id="hud-event-bar" class="hud-event-bar hidden" type="button" title="Bấm để tới ngay hồ đang có Sự kiện Đàn cá Vàng!">
+        <span id="hud-event-text">🔥 Sự kiện Đàn cá</span>
+      </button>
+      <button id="hud-tournament-bar" class="hud-tourn-bar hidden" type="button" title="Bấm để xem bảng điểm Giải đấu">
+        <span id="hud-tourn-text">🏆 Giải đấu</span>
+      </button>
+      <div id="hud-coop-bar" class="hud-coop-bar hidden" role="dialog" aria-label="Kêu gọi hợp sức kéo cá">
+        <span id="hud-coop-text">🆘 Đồng đội đang gồng cá khủng!</span>
+        <button id="btn-coop-assist" class="small-btn" type="button">🤝 Chạy tới phụ kéo!</button>
+        <button id="btn-coop-dismiss" class="small-btn alt" type="button">✕</button>
+      </div>
+      <div id="hud-swap-bar" class="hud-swap-bar hidden" role="dialog" aria-label="Lời mời đổi ô câu">
+        <span id="hud-swap-text">🔄 Lời mời đổi ô câu</span>
+        <button id="btn-swap-accept" class="small-btn" type="button">✓ Đồng ý</button>
+        <button id="btn-swap-decline" class="small-btn alt" type="button">✕ Từ chối</button>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Virtual Movement D-Pad -->
+    <div id="mobile-dpad" class="mobile-dpad hidden" aria-label="Cần gạt di chuyển nhân vật">
+      <button id="dpad-up" class="dpad-btn dpad-up" type="button" aria-label="Tiến lại gần nước">▲</button>
+      <button id="dpad-left" class="dpad-btn dpad-left" type="button" aria-label="Đi sang trái">◀</button>
+      <button id="dpad-right" class="dpad-btn dpad-right" type="button" aria-label="Đi sang phải">▶</button>
+      <button id="dpad-down" class="dpad-btn dpad-down" type="button" aria-label="Lùi ra sau">▼</button>
+    </div>
+
+    <!-- Live On-Screen In-World Chat Box (chat right while fishing without opening modal!) -->
+    <section id="hud-chat-box" class="hud-chat-box hidden" aria-label="Trò chuyện trực tiếp">
+      <div class="hud-chat-head">
+        <span id="hud-chat-title" class="hud-chat-title">💬 Trò chuyện phòng</span>
+        <div class="hud-chat-head-btns">
+          <button id="btn-hud-chat-open-mp" class="hud-chat-mini-btn" type="button" title="Mở Bảng xếp hạng & Mời bạn (T)">👥</button>
+          <button id="btn-hud-chat-toggle" class="hud-chat-mini-btn" type="button" title="Thu gọn / Mở rộng khung chat">−</button>
+        </div>
+      </div>
+      <div id="hud-chat-body" class="hud-chat-body">
+        <div id="hud-chat-feed" class="hud-chat-feed"></div>
+        <div id="hud-chat-emojis" class="hud-chat-emojis">
+          <button type="button" data-quick-chat="👋 Chào cả hồ nhé!">👋</button>
+          <button type="button" data-quick-chat="🎣 Chúc lên hàng khủng!">🎣</button>
+          <button type="button" data-quick-chat="🔥 Cá to quá đỉnh luôn!">🔥</button>
+          <button type="button" data-quick-chat="👏 Chúc mừng nhé!">👏</button>
+          <button type="button" data-quick-chat="😂 Hụt mất rồi haha!">😂</button>
+        </div>
+        <form id="hud-chat-form" class="hud-chat-form">
+          <input id="hud-chat-input" type="text" maxlength="160" placeholder="Nhấn Enter để nói chuyện..." autocomplete="off" />
+          <button id="btn-hud-chat-send" type="submit" aria-label="Gửi tin nhắn">➤</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Bottom context hint & quick actions -->
+    <div id="hud-bottom" class="hud-bottom hidden">
+      <div class="quick-actions">
+        <button id="btn-scoop" class="action-pill scoop-btn" type="button" title="Vung vợt xúc cá khi kéo sát bờ (F)">🥅 Vợt (F)</button>
+        <button id="btn-stand-rod" class="action-pill stand-btn" type="button" title="Cắm / Giật Cần phụ trên Giá gác cần (phím N)">🔔 Cần 2 (N)</button>
+        <button id="btn-nest" class="action-pill" type="button" title="Thả ổ nhử tại điểm ngắm (G)">🌾 Thả ổ (G)</button>
+        <button id="btn-campfire-quick" class="action-pill" type="button" title="Mở Bếp lửa bờ hồ nướng cá & chế tạo mồi (O)">🔥 Bếp (O)</button>
+        <button id="btn-eat" class="action-pill" type="button" title="Ăn (E)">🍞 Ăn (E)</button>
+        <button id="btn-drink" class="action-pill" type="button" title="Uống (Q)">🥤 Uống (Q)</button>
+      </div>
+      <div id="context-hint" class="context-hint">Giữ chuột / chạm vào mặt nước để nạp lực quăng cần</div>
+      <button id="btn-coop-help" class="action-pill coop-help-btn hidden" type="button" title="Gọi bạn bè cùng hồ chạy tới phụ kéo cá khủng!">🆘 Gọi phụ kéo!</button>
+      <button id="btn-rhythm" class="action-pill rhythm-btn hidden" type="button" title="Bấm đúng nhịp kéo để bứt tốc (Space / Chuột phải)">⚡ KÉO NHỊP! (Space)</button>
+      <button id="btn-retrieve" class="action-pill hidden" type="button">↩ Thu dây (R)</button>
+    </div>
+
+    <!-- Non-blocking Toast Feed -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- STATE: MENU -->
+    <section id="screen-menu" class="overlay-backdrop menu-backdrop">
+      <div class="menu-card glass-panel">
+        <div class="menu-badge">WEBGL 3D SCENERY · VẬT LÝ MẶT NƯỚC 2D</div>
+        <h1 class="menu-title">Nhịp Sóng Cần Câu</h1>
+        <p class="menu-subtitle">
+          Hóa thân cần thủ giữa tám miền sông nước, lo bữa ăn thức uống, thả ổ nhử, chọn mồi và chinh phục hơn 60 loài thủy sinh — từ hồ câu dịch vụ tính giờ đến hồ băng phương Bắc.
+        </p>
+
+        <div id="menu-progress-strip" class="menu-progress hidden">
+          <span>Cấp <strong id="menu-level">1</strong></span>
+          <span>·</span>
+          <span><strong id="menu-coins">0</strong> xu</span>
+          <span>·</span>
+          <span>Sổ tay: <strong id="menu-dex">0/62</strong></span>
+        </div>
+
+        <div class="menu-cta-row">
+          <button id="btn-play" class="primary-btn" type="button">Bắt đầu câu cá</button>
+        </div>
+
+        <div class="menu-steps">
+          <div class="mini-step">
+            <span class="step-icon">🎯</span>
+            <strong>Ngắm & Giữ</strong>
+            <span>Thả ổ nhử (G), rồi nạp lực quăng tới tầng nước mong muốn</span>
+          </div>
+          <div class="mini-step">
+            <span class="step-icon">❗</span>
+            <strong>Đóng cần</strong>
+            <span>Nhấp / chạm tức thì khi phao giật chìm</span>
+          </div>
+          <div class="mini-step">
+            <span class="step-icon">🥅</span>
+            <strong>Vợt & Thể lực</strong>
+            <span>Cá nặng cần vợt to; đói, khát sẽ làm bạn yếu đi</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE: CATCH (Success / Snap / Escape / Lost at landing) -->
+    <section id="modal-catch" class="overlay-backdrop hidden">
+      <div id="catch-card" class="modal-card catch-card glass-panel">
+        <div id="catch-header-badges" class="catch-badges"></div>
+        <div class="catch-portrait-wrap">
+          <canvas id="catch-fish-canvas" width="280" height="170"></canvas>
+        </div>
+        <h2 id="catch-title" class="catch-title">Cá Chép Vàng</h2>
+        <p id="catch-subtitle" class="catch-subtitle">Golden Carp</p>
+
+        <div id="catch-metrics" class="catch-metrics"></div>
+        <p id="catch-desc" class="catch-desc"></p>
+
+        <div id="catch-rewards" class="catch-rewards"></div>
+        <div id="catch-choice-row" class="catch-choice-row hidden">
+          <button id="btn-catch-sell" class="primary-btn" type="button">🪙 Bán ngay</button>
+          <button id="btn-catch-keep" class="secondary-btn" type="button">🧺 Cho vào rọng</button>
+          <button id="btn-catch-aquarium" class="secondary-btn" type="button">🐠 Vào Bể cá</button>
+          <button id="btn-catch-release" class="secondary-btn release-btn" type="button">🌊 Thả về hồ (+35% XP)</button>
+        </div>
+        <button id="btn-catch-continue" class="primary-btn full-width" type="button">Tiếp tục câu (Space)</button>
+      </div>
+    </section>
+
+    <!-- STATE: SHOP (equipment, bait, nests, food) -->
+    <section id="modal-shop" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>Cửa Hàng & Túi Đồ</h2>
+            <p class="modal-sub">Cần câu · Máy câu · Dây câu · Vợt · Mồi · Ổ nhử · Đồ ăn thức uống</p>
+          </div>
+          <div class="modal-header-right">
+            <div class="hud-pill hud-coins-pill"><span>🪙</span><strong id="shop-coins">0</strong></div>
+            <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+        <div id="shop-tabs" class="filter-pills shop-tabs"></div>
+        <div id="shop-grid" class="shop-grid"></div>
+      </div>
+    </section>
+
+    <!-- STATE: INVENTORY (RPG Character Loadout + Drag & Drop Owned Items) -->
+    <section id="modal-inventory" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal inventory-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>🎒 Kho Đồ & Trang Bị Nhân Vật</h2>
+            <p class="modal-sub">Kéo thả vật phẩm từ kho vào ô trang bị tương ứng để thay thế · Thả đồ ăn/uống vào nhân vật để dùng ngay</p>
+          </div>
+          <div class="modal-header-right">
+            <button id="btn-inv-to-shop" class="secondary-btn small-nav-btn" type="button">🛒 Cửa hàng</button>
+            <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+
+        <div class="inv-layout">
+          <!-- Left: Character Paper-Doll + 6 Equipment Slots -->
+          <div class="inv-character-pane">
+            <div class="inv-paperdoll">
+              <div id="inv-slots-left" class="inv-slots-col"></div>
+              <div id="inv-angler-drop" class="inv-angler-stage" data-drop-hint="Thả vật phẩm vào đây">
+                <canvas id="inv-angler-canvas" width="210" height="236"></canvas>
+                <div class="inv-angler-caption">Kéo đồ vào ô tương ứng hoặc thả vào nhân vật</div>
+              </div>
+              <div id="inv-slots-right" class="inv-slots-col"></div>
+            </div>
+            <div id="inv-loadout-stats" class="inv-loadout-stats"></div>
+          </div>
+
+          <!-- Right: Owned Items Bag -->
+          <div class="inv-bag-pane">
+            <div id="inv-filters" class="filter-pills inv-filters"></div>
+            <div id="inv-items-grid" class="inv-items-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE: SPOT_DRAW (Quay số chọn ô câu — tối đa 20 ô / map) -->
+    <section id="modal-spot-draw" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal spot-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="spot-modal-title">🎰 Quay Số Chọn Ô Câu</h2>
+            <p id="spot-modal-sub" class="modal-sub">Tổng số cá trong hồ không đổi · Phân bố ngẫu nhiên khác nhau tại mỗi ô (tối đa 20 ô)</p>
+          </div>
+          <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+        </div>
+
+        <div class="spot-top-strip">
+          <div id="spot-drum" class="spot-drum">
+            <div class="spot-drum-tag">SỐ Ô ĐÃ BỐC</div>
+            <div id="spot-drum-num" class="spot-drum-num">Ô #1</div>
+            <div id="spot-drum-sub" class="spot-drum-sub">Đang sẵn sàng quay số</div>
+          </div>
+
+          <div class="spot-top-right">
+            <div id="spot-result-card" class="spot-result-card"></div>
+            <div class="spot-controls-row">
+              <button id="btn-spot-spin" class="primary-btn" type="button">🎰 Quay số chọn ô mới</button>
+              <button id="btn-spot-reshuffle" class="secondary-btn" type="button" title="Phân bố ngẫu nhiên lại đàn cá nhưng giữ nguyên tổng số cá toàn hồ">🌊 Xáo đàn cá</button>
+              <button id="btn-spot-go" class="secondary-btn" type="button">🎣 Vào câu tại Ô #1</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="spot-board-grid" class="spot-board-grid"></div>
+      </div>
+    </section>
+
+    <!-- STATE: MULTIPLAYER (Live Chat, Leaderboard, Room & Invite Link) -->
+    <section id="modal-multiplayer" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal mp-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>🌐 Phòng Câu Nhiều Người Chơi</h2>
+            <p id="mp-conn-badge" class="mp-conn-badge is-offline">⚪ Chế độ Offline</p>
+          </div>
+          <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+        </div>
+
+        <div id="mp-tabs" class="filter-pills mp-tabs"></div>
+
+        <!-- Tab 1: Live Chat -->
+        <div id="mp-pane-chat" class="mp-pane">
+          <div id="mp-chat-list" class="mp-chat-list"></div>
+          <div id="mp-quick-cheers" class="filter-pills mp-quick-cheers"></div>
+          <form id="mp-chat-form" class="mp-chat-form">
+            <input id="mp-chat-input" type="text" maxlength="160" placeholder="Nhập tin nhắn gửi cả phòng câu..." autocomplete="off" />
+            <button id="btn-mp-chat-send" class="primary-btn mp-send-btn" type="submit">Gửi</button>
+          </form>
+        </div>
+
+        <!-- Tab 2: Live Leaderboard -->
+        <div id="mp-pane-rank" class="mp-pane hidden">
+          <div id="mp-rank-list" class="mp-rank-list"></div>
+        </div>
+
+        <!-- Tab 3: Live Room Mini-Tournament & Synchronized World Events -->
+        <div id="mp-pane-tourn" class="mp-pane hidden">
+          <div id="mp-event-box" class="mp-event-box">
+            <div id="mp-event-info" class="mp-event-info">🔥 Sự kiện Đàn cá: Đang tải...</div>
+            <button id="btn-mp-trigger-event" class="secondary-btn small-nav-btn" type="button">🔥 Kích hoạt sự kiện tại hồ này</button>
+          </div>
+          <div id="mp-tourn-status" class="mp-tourn-status"></div>
+          <div id="mp-tourn-setup" class="mp-tourn-setup">
+            <select id="mp-tourn-mode" aria-label="Thể thức giải đấu">
+              <option value="heaviest">🏆 Con cá nặng nhất (kg)</option>
+              <option value="total_weight">⚖️ Tổng cân nặng (kg)</option>
+              <option value="count">🐟 Tổng số cá câu được</option>
+            </select>
+            <select id="mp-tourn-duration" aria-label="Thời lượng giải đấu">
+              <option value="5">⏱ 5 phút</option>
+              <option value="10" selected>⏱ 10 phút</option>
+              <option value="15">⏱ 15 phút</option>
+            </select>
+            <button id="btn-mp-start-tourn" class="primary-btn" type="button">🥇 Mở Giải đấu ngay!</button>
+          </div>
+          <div id="mp-tourn-standings" class="mp-rank-list"></div>
+        </div>
+
+        <!-- Tab 4: Room Player Trade Market ("Chợ trao đổi trong phòng") -->
+        <div id="mp-pane-trade" class="mp-pane hidden">
+          <div class="mp-trade-post-box">
+            <select id="mp-trade-item-select" aria-label="Chọn vật phẩm hoặc cá để bán"></select>
+            <input id="mp-trade-price-input" type="number" min="1" max="50000" value="40" aria-label="Giá bán (xu)" placeholder="Giá xu" />
+            <button id="btn-mp-post-trade" class="primary-btn" type="button">📤 Đăng bán</button>
+          </div>
+          <div id="mp-trade-list" class="mp-rank-list"></div>
+        </div>
+
+        <!-- Tab 4: Room & Invite -->
+        <div id="mp-pane-room" class="mp-pane hidden">
+          <div class="mp-room-grid">
+            <div class="mp-room-card">
+              <h3>🧑‍🎣 Tên hiển thị của bạn</h3>
+              <div class="mp-input-row">
+                <input id="mp-name-input" type="text" maxlength="22" placeholder="Nhập tên cần thủ..." />
+                <button id="btn-mp-save-name" class="secondary-btn" type="button">Lưu tên</button>
+              </div>
+            </div>
+
+            <div class="mp-room-card">
+              <h3>🏠 Chọn hoặc tạo mã phòng</h3>
+              <div class="mp-input-row">
+                <input id="mp-room-input" type="text" maxlength="14" placeholder="VD: PUBLIC hoặc CAU99" />
+                <button id="btn-mp-join-room" class="primary-btn" type="button">Vào phòng</button>
+              </div>
+              <div class="mp-room-btns">
+                <button id="btn-mp-public-room" class="secondary-btn" type="button">🌍 Phòng chung (PUBLIC)</button>
+                <button id="btn-mp-random-room" class="secondary-btn" type="button">🎲 Tạo phòng riêng</button>
+              </div>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>🌤️ Thời tiết, Ngày/Đêm & Biểu giá Chợ cá đồng bộ phòng</h3>
+              <div id="mp-world-sync-info" class="inv-loadout-stats"></div>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>👥 Thành viên phòng · Thoại Mic · 🔄 Đổi ô · 🎁 Quà · 🐠 Bể cá</h3>
+              <p class="modal-sub">Bật Mic nói chuyện, tắt loa/tắt tiếng riêng từng người, mời 🔄 Đổi ô cùng hồ, tặng 🎁 mồi/thính/đồ ăn hoặc ghé thăm 🐠 Bể cá bạn bè trực tiếp tại đây.</p>
+              <div class="mp-voice-bar">
+                <button id="btn-mp-mic-toggle" class="secondary-btn" type="button">🎙️ Mic của bạn: Đang tắt (U)</button>
+                <button id="btn-mp-deafen-toggle" class="secondary-btn" type="button">🔊 Loa phòng: Đang nghe (Y)</button>
+              </div>
+              <div id="mp-voice-roster" class="mp-voice-roster"></div>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>🔌 Máy chủ Multiplayer & 🚀 Deploy HTTPS 1 chạm</h3>
+              <div class="mp-input-row">
+                <input id="mp-server-input" type="text" placeholder="ws://localhost:3000/ws" />
+                <button id="btn-mp-reconnect" class="primary-btn" type="button">🔄 Kết nối lại</button>
+              </div>
+              <p class="modal-sub">Sẵn sàng đưa lên Internet có HTTPS/WSS (dùng được Mic từ xa & Cloud Save): đẩy thư mục lên GitHub rồi tạo Web Service trên <strong>Render</strong> (tự đọc <code>render.yaml</code>) hoặc deploy container bằng <code>Dockerfile</code>.</p>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>🔗 Mời bạn bè vào câu chung</h3>
+              <p class="modal-sub">Gửi đường dẫn bên dưới cho bạn bè (cùng Wi-Fi/LAN hoặc sau khi đưa lên Render/Railway) để cùng ngồi câu chung hồ, chia ô 1–20 không trùng nhau:</p>
+              <div class="mp-invite-row">
+                <code id="mp-invite-url" class="mp-invite-url">—</code>
+                <button id="btn-mp-copy-invite" class="primary-btn" type="button">📋 Chép link mời</button>
+              </div>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>📍 Cần thủ đang trực tuyến theo hồ</h3>
+              <div id="mp-zone-roster" class="inv-loadout-stats"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE: HUB (Rọng & Chợ cá, Nhiệm vụ ngày, Bể cá trưng bày, Cây kỹ năng & Danh hiệu) -->
+    <section id="modal-hub" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal hub-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>🏆 Trung Tâm Cần Thủ</h2>
+            <p class="modal-sub">Rọng giữ cá & Chợ cá biến động · Nhiệm vụ ngày · Bể cá trưng bày · Cây kỹ năng & Danh hiệu</p>
+          </div>
+          <div class="modal-header-right">
+            <div class="hud-pill hud-coins-pill"><span>🪙</span><strong id="hub-coins">0</strong></div>
+            <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+
+        <div id="hub-tabs" class="filter-pills mp-tabs"></div>
+
+        <!-- Hub Tab 1: Keepnet & Dynamic Fish Market -->
+        <div id="hub-pane-market" class="mp-pane">
+          <div id="hub-market-trends" class="hub-market-trends"></div>
+          <div class="hub-market-bar">
+            <button id="btn-hub-sell-all" class="primary-btn" type="button">🪙 Bán toàn bộ rọng</button>
+          </div>
+          <div id="hub-keepnet-grid" class="hub-keepnet-grid"></div>
+        </div>
+
+        <!-- Hub Tab 2: Campfire Cooking & Bait Crafting + Treasure Relic Shards -->
+        <div id="hub-pane-craft" class="mp-pane hidden">
+          <div id="hub-relic-bar" class="hub-relic-bar">🧩 Mảnh Cần Cổ Vật từ Kho báu: 0/5</div>
+          <div class="hub-craft-cols">
+            <div class="hub-craft-col">
+              <h3 class="hub-section-title" style="margin-top:0;">🔥 Bếp lửa bờ hồ (Nướng cá miễn phí hồi Đói & Thể lực)</h3>
+              <div id="hub-grill-list" class="hub-grill-list"></div>
+            </div>
+            <div class="hub-craft-col">
+              <h3 class="hub-section-title" style="margin-top:0;">🧪 Công Thức Pha Mồi Câu & Ổ Thính (10 Công Thức)</h3>
+              <div id="hub-craft-grid" class="hub-craft-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hub Tab 3: 8 Named Lake Bosses ("Thủy Quái Huyền Thoại theo từng hồ") -->
+        <div id="hub-pane-bosses" class="mp-pane hidden">
+          <div id="hub-boss-grid" class="hub-keepnet-grid"></div>
+        </div>
+
+        <!-- Hub Tab 4: Daily Quests & Contracts -->
+        <div id="hub-pane-quests" class="mp-pane hidden">
+          <div id="hub-quests-list" class="hub-quests-list"></div>
+          <div class="hub-market-bar">
+            <button id="btn-hub-reroll-quests" class="secondary-btn" type="button">🔄 Nhận 3 hợp đồng mới (sau khi hoàn thành hết)</button>
+          </div>
+        </div>
+
+        <!-- Hub Tab 5: Animated Personal / Friend Aquarium -->
+        <div id="hub-pane-aquarium" class="mp-pane hidden">
+          <div class="hub-aq-head">
+            <strong id="hub-aq-title">🐠 Bể cá trưng bày của bạn</strong>
+            <button id="btn-hub-aq-mine" class="secondary-btn small-nav-btn hidden" type="button">← Về bể cá của tôi</button>
+          </div>
+          <div class="hub-aq-stage">
+            <canvas id="hub-aq-canvas" width="660" height="240"></canvas>
+          </div>
+          <div id="hub-aq-list" class="hub-aq-list"></div>
+        </div>
+
+        <!-- Hub Tab 6: Skill Tree, Achievements, Glowing Rod Skins & Titles -->
+        <div id="hub-pane-skills" class="mp-pane hidden hub-scroll-pane">
+          <div id="hub-skill-points" class="hub-skill-points">⭐ Điểm kỹ năng hiện có: 1</div>
+          <div id="hub-skills-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">🏅 Bảng Thành Tựu (nhận Xu lớn & Skin Cần phát sáng)</h3>
+          <div id="hub-ach-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">✨ Skin Cần Câu Phát Sáng</h3>
+          <div id="hub-skins-grid" class="hub-titles-grid"></div>
+          <h3 class="hub-section-title">🏷️ Danh hiệu Cần thủ</h3>
+          <div id="hub-titles-grid" class="hub-titles-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STATE: JOURNAL (Fish-dex) -->
+    <section id="modal-journal" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>Sổ Tay Loài Cá (Fish-dex)</h2>
+            <p id="journal-summary" class="modal-sub">Đã khám phá 0 / 62 loài</p>
+          </div>
+          <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+        </div>
+
+        <div class="filter-bar">
+          <div id="journal-zone-filters" class="filter-pills"></div>
+          <div id="journal-rarity-filters" class="filter-pills"></div>
+        </div>
+
+        <div id="journal-grid" class="journal-grid"></div>
+      </div>
+    </section>
+
+    <!-- STATE: MAP (8 visual zone tiles; click any map to open its Detail Popup) -->
+    <section id="modal-map" class="overlay-backdrop hidden">
+      <div class="modal-card wide-modal glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>🗺️ Bản Đồ 8 Khu Vực Câu Cá</h2>
+            <p class="modal-sub">Bấm vào bất kỳ khu vực nào để xem thông tin chi tiết, mua vé giờ và chuyển hồ câu · Tất cả 8 hồ đều đã mở sẵn</p>
+          </div>
+          <div class="modal-header-right">
+            <div class="hud-pill hud-coins-pill"><span>🪙</span><strong id="map-coins">0</strong></div>
+            <button class="close-btn" data-close-overlay type="button" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+        <div class="map-toolbar">
+          <div id="map-active-summary" class="map-active-summary">Đang ở: Hồ Tĩnh · Miễn phí</div>
+          <label class="auto-renew-row" for="auto-renew">
+            <input id="auto-renew" type="checkbox" checked />
+            <span>Tự động gia hạn +1 giờ khi hết vé (nếu đủ xu)</span>
+          </label>
+        </div>
+        <div id="map-grid" class="map-grid map-tiles-grid"></div>
+      </div>
+    </section>
+
+    <!-- ZONE DETAIL POPUP (opens on top of Map when clicking any map tile) -->
+    <section id="modal-zone-detail" class="overlay-backdrop zone-detail-backdrop hidden">
+      <div class="modal-card zone-detail-modal glass-panel">
+        <div class="zone-detail-hero">
+          <canvas id="zone-detail-canvas" width="560" height="168"></canvas>
+          <button id="btn-zone-detail-close" class="close-btn zone-detail-x" type="button" aria-label="Đóng">✕</button>
+          <div class="zone-detail-hero-overlay">
+            <div id="zone-detail-badges" class="zone-detail-badges"></div>
+            <h2 id="zone-detail-title">Hồ Tĩnh</h2>
+            <p id="zone-detail-en" class="zone-detail-en">Calm Lake</p>
+          </div>
+        </div>
+
+        <div class="zone-detail-scroll">
+          <p id="zone-detail-desc" class="zone-detail-desc"></p>
+          <div id="zone-detail-stats" class="zone-tags"></div>
+
+          <div class="zone-detail-section">
+            <div class="zone-detail-sec-head">
+              <span>🐟 Loài cá tại hồ này</span>
+              <span id="zone-detail-dex-count" class="zone-detail-dex-count">0/8</span>
+            </div>
+            <div id="zone-detail-fish" class="zone-detail-fish-list"></div>
+          </div>
+
+          <div id="zone-detail-ticket-box" class="zone-detail-ticket-box hidden">
+            <div class="zone-detail-sec-head">
+              <span>🎟 Vé Giờ Câu (1 giờ = 30 phút thực)</span>
+              <span id="zone-detail-coins" class="zone-detail-coins">🪙 0</span>
+            </div>
+            <div id="zone-detail-ticket-status" class="ticket-status"></div>
+            <div id="zone-detail-packs" class="ticket-row"></div>
+          </div>
+        </div>
+
+        <div id="zone-detail-actions" class="zone-detail-actions"></div>
+      </div>
+    </section>
+
+    <!-- INDEPENDENT PAUSE & SETTINGS OVERLAY -->
+    <section id="modal-pause" class="overlay-backdrop hidden">
+      <div class="modal-card pause-card glass-panel">
+        <div class="modal-header">
+          <div>
+            <h2>⚙️ Cài Đặt, Hiệu Ứng & Sao Lưu</h2>
+            <p class="modal-sub">Âm lượng · Đèn pin đêm · Cần gạt Mobile · Thời tiết · Sao lưu & Đồng bộ Server</p>
+          </div>
+          <button id="btn-pause-close" class="close-btn" type="button" aria-label="Tiếp tục">✕</button>
+        </div>
+
+        <div class="pause-controls-group">
+          <label class="slider-row" for="volume-slider">
+            <span>Âm lượng tổng</span>
+            <input id="volume-slider" type="range" min="0" max="100" value="72" />
+            <span id="volume-value">72%</span>
+          </label>
+          <label class="auto-renew-row" for="toggle-headlamp">
+            <input id="toggle-headlamp" type="checkbox" checked />
+            <span>🔦 Bật Đèn pin đội đầu khi câu ở Góc nhìn 1 (phím K hoặc nút 🔦 trên thanh trên)</span>
+          </label>
+          <label class="auto-renew-row" for="toggle-dpad">
+            <input id="toggle-dpad" type="checkbox" />
+            <span>🎮 Hiện Cần gạt cảm ứng di chuyển trên màn hình (Mobile D-Pad — tự hiện trên cảm ứng)</span>
+          </label>
+        </div>
+
+        <div class="pause-backup-box">
+          <h3>🌤️ Trải nghiệm nhanh Hiệu ứng Thời tiết & Đèn pin (đồng bộ cả phòng nếu đang Online)</h3>
+          <div id="pause-env-presets" class="pause-env-presets">
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="dawn">🌅 Bình minh (Sương mù)</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="day">☀️ Ban ngày</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="storm">⛈️ Mưa lớn & Sấm chớp</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="night">🌙 Đêm + Đèn pin (Góc 1)</button>
+          </div>
+        </div>
+
+        <div class="pause-backup-box">
+          <h3>💾 Sao lưu mã, Đồng bộ Server & Deploy Online HTTPS 1 chạm</h3>
+          <div class="pause-save-row">
+            <input id="save-code-input" type="text" placeholder="Dán mã sao lưu NSCC1:... hoặc bấm Xuất mã" />
+            <div class="pause-save-btns">
+              <button id="btn-export-save" class="secondary-btn" type="button">📋 Xuất mã</button>
+              <button id="btn-import-save" class="secondary-btn" type="button">📥 Nhập mã</button>
+            </div>
+          </div>
+          <div class="pause-save-row" style="margin-top:8px;">
+            <input id="cloud-code-input" type="text" maxlength="24" placeholder="Mã tài khoản Cloud Server (VD: CANTHU88)" />
+            <div class="pause-save-btns">
+              <button id="btn-cloud-push" class="primary-btn" type="button">☁️ Lưu lên Server</button>
+              <button id="btn-cloud-pull" class="secondary-btn" type="button">☁️ Tải từ Server</button>
+            </div>
+          </div>
+          <div class="pause-deploy-note">
+            🚀 <strong>Deploy Online HTTPS 1 chạm:</strong> Đã tích hợp sẵn <code>render.yaml</code> (Render.com) &amp; <code>Dockerfile</code> (Railway / Fly.io) + API lưu Server <code>/api/save/:code</code> lưu bền tại <code>data/saves.json</code>.
+          </div>
+        </div>
+
+        <div class="controls-guide">
+          <h3>Điều khiển nhanh</h3>
+          <ul>
+            <li><strong>Mũi tên / <code>WASD</code>:</strong> Di chuyển nhân vật trái/phải và tiến/lùi dọc bờ hồ</li>
+            <li><strong>Chuột / Cảm ứng:</strong> Điều chỉnh cần câu & ngắm · Giữ để nạp lực / thu dây · Nhấp khi hiện <code>!</code></li>
+            <li><strong>Góc nhìn:</strong> Nhấn <code>C</code> (hoặc <code>1</code> / <code>2</code> / <code>3</code>) để chuyển giữa <strong>Góc nhìn 1</strong> (nhập vai), <strong>Góc nghiêng 90° từ xa</strong> (nhìn ngang toàn cảnh) và <strong>Góc nhìn 3</strong> (sau lưng)</li>
+            <li><strong>Cần thủ & Phím tắt:</strong> <code>Enter</code> chat · <code>U/Y</code> Mic/Loa · <code>Z</code> Sonar · <code>N</code> Cần 2 · <code>O</code> Bếp lửa · <code>X</code> Tầng phao/Lure · <code>K</code> Đèn pin · <code>H</code> Trung tâm · <code>F</code> Vợt · <code>I/B/L/T</code> · <code>G/E/Q</code></li>
+          </ul>
+        </div>
+
+        <div class="pause-stats" id="pause-stats"></div>
+
+        <div class="pause-actions">
+          <button id="btn-resume" class="primary-btn full-width" type="button">Tiếp tục câu cá</button>
+          <button id="btn-back-menu" class="secondary-btn full-width" type="button">Về màn hình chính</button>
+          <button id="btn-reset-save" class="danger-btn full-width" type="button">Đặt lại dữ liệu lưu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/main.js?v=21"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Runtime & server cloud-save data
+data/*.json
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Environment & dependencies (project has 0 external deps)
+.env
+.env.*
+node_modules/

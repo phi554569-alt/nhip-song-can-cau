@@ -1,0 +1,176 @@
+/**
+ * Extended fish catalog for the 4 new zones (Stocked Pond, Mountain Stream, Mangrove Swamp,
+ * Frozen Lake) + zone links for shared species + diet tags (bait affinity).
+ */
+
+import { RARITY } from './constants.js?v=21';
+
+const col = (primary, secondary, belly, fin, accent, pattern) => ({ primary, secondary, belly, fin, accent, pattern });
+const FP = (strength, stamina, agility, surgeFreq, surgePower, surgeDuration, hookWindow, runStyle) => ({
+  strength, stamina, agility, surgeFreq, surgePower, surgeDuration, hookWindow, runStyle,
+});
+const ALL = ['dawn', 'day', 'dusk', 'night'];
+const { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY } = RARITY;
+
+export const EXTRA_FISH = [
+  // ===================== STOCKED POND =====================
+  { id: 'tilapia', name: 'Cá Rô Phi', englishName: 'Nile Tilapia', rarity: COMMON, silhouette: 'perch', diet: 'omnivore',
+    colors: col('#7d8f78', '#4f6150', '#d8e0c8', '#8d9b63', '#e6a07a', 'stripes'),
+    sizeRange: [18, 38], weightRange: [0.3, 1.4], baseValue: 28, baseXp: 20, zones: ['stocked_pond'], depthRange: [0, 0.6],
+    activeTimes: ['dawn', 'day', 'dusk'], weight: 40, description: 'Cá nuôi phổ biến, cắn câu liên tục và rất khỏe.', fightProfile: FP(0.5, 32, 0.5, 0.25, 0.5, 0.8, 1.6, 'dart') },
+  { id: 'bighead_carp', name: 'Cá Mè Hoa', englishName: 'Bighead Carp', rarity: COMMON, silhouette: 'carp', diet: 'herbivore',
+    colors: col('#8b97a0', '#566570', '#e0e6ea', '#7a8892', '#c4cfd6', 'mottled'),
+    sizeRange: [30, 70], weightRange: [1.5, 8], baseValue: 42, baseXp: 30, zones: ['stocked_pond'], depthRange: [0.1, 0.55],
+    activeTimes: ['dawn', 'day', 'dusk'], weight: 30, description: 'Đầu to thân mập, lọc phù du ở tầng nước giữa.', fightProfile: FP(0.72, 46, 0.45, 0.28, 0.72, 1.0, 1.5, 'steady') },
+  { id: 'grass_carp', name: 'Cá Trắm Cỏ', englishName: 'Grass Carp', rarity: UNCOMMON, silhouette: 'carp', diet: 'herbivore',
+    colors: col('#7f8f55', '#4e5c33', '#e2e6c0', '#8c9a60', '#c8d48a', 'scales'),
+    sizeRange: [45, 90], weightRange: [2, 9], baseValue: 66, baseXp: 44, zones: ['stocked_pond'], depthRange: [0.2, 0.8],
+    activeTimes: ['day', 'dusk', 'dawn'], weight: 24, description: 'Thích ăn cỏ thủy sinh, kéo dây bền bỉ và đều.', fightProfile: FP(0.98, 60, 0.5, 0.3, 0.92, 1.2, 1.5, 'steady') },
+  { id: 'pangasius', name: 'Cá Tra Dầu', englishName: 'Striped Catfish', rarity: UNCOMMON, silhouette: 'catfish', diet: 'bottom',
+    colors: col('#6d7480', '#434a56', '#d9dde3', '#7d8591', '#a8b3c2', 'whiskers'),
+    sizeRange: [50, 110], weightRange: [3, 15], baseValue: 92, baseXp: 58, zones: ['stocked_pond'], depthRange: [0.4, 1.0],
+    activeTimes: ['dusk', 'night', 'dawn'], weight: 20, description: 'Nằm sát đáy ao, ghì xuống rất nặng tay.', fightProfile: FP(1.12, 70, 0.5, 0.34, 1.1, 1.3, 1.4, 'deep_pull') },
+  { id: 'black_carp', name: 'Cá Trắm Đen', englishName: 'Black Carp', rarity: RARE, silhouette: 'carp', diet: 'bottom',
+    colors: col('#3b4350', '#1e242d', '#9aa4b0', '#4b5563', '#7b8794', 'scales'),
+    sizeRange: [70, 130], weightRange: [8, 28], baseValue: 240, baseXp: 130, zones: ['stocked_pond'], depthRange: [0.55, 1.0],
+    activeTimes: ['day', 'dusk'], weight: 10, description: 'Ăn ốc, hến tầng đáy. Khỏe và lì đòn, cần vợt lớn.', fightProfile: FP(1.5, 95, 0.6, 0.38, 1.4, 1.4, 1.3, 'deep_pull') },
+  { id: 'albino_koi', name: 'Cá Koi Bạch Kim', englishName: 'Platinum Koi', rarity: EPIC, silhouette: 'carp', diet: 'herbivore',
+    colors: col('#f4f1ea', '#cfd6dc', '#ffffff', '#e8edf2', '#ffd9a0', 'koi'),
+    sizeRange: [55, 95], weightRange: [3, 10], baseValue: 500, baseXp: 250, zones: ['stocked_pond'], depthRange: [0.4, 1.0],
+    activeTimes: ['dawn', 'day'], weight: 5, description: 'Thân trắng bạch kim lấp lánh, là niềm tự hào của chủ hồ.', fightProfile: FP(1.32, 88, 0.74, 0.4, 1.22, 1.35, 1.28, 'sweeping') },
+  { id: 'phoenix_koi', name: 'Koi Phượng Hoàng', englishName: 'Phoenix Koi', rarity: LEGENDARY, silhouette: 'carp', diet: 'herbivore',
+    colors: col('#ff7a2b', '#c4301c', '#ffe3a0', '#ffb347', '#fff2b8', 'koi'),
+    sizeRange: [85, 140], weightRange: [9, 24], baseValue: 1150, baseXp: 540, zones: ['stocked_pond'], depthRange: [0.65, 1.0],
+    activeTimes: ['dawn', 'dusk'], weight: 2.2, description: 'Chỉ xuất hiện trong ráng sớm chiều, ánh lửa tựa phượng hoàng.', fightProfile: FP(1.58, 115, 0.8, 0.46, 1.42, 1.5, 1.22, 'sweeping') },
+
+  // ===================== MOUNTAIN STREAM =====================
+  { id: 'stream_chub', name: 'Cá Chày Suối', englishName: 'Stream Chub', rarity: COMMON, silhouette: 'slender', diet: 'omnivore',
+    colors: col('#a9bdb2', '#6c8579', '#e8f0ea', '#b8a37a', '#d6e8de', 'scales'),
+    sizeRange: [14, 30], weightRange: [0.1, 0.6], baseValue: 32, baseXp: 22, zones: ['mountain_stream'], depthRange: [0, 0.5],
+    activeTimes: ['dawn', 'day', 'dusk'], weight: 40, description: 'Lướt thoăn thoắt trên ghềnh đá nông.', fightProfile: FP(0.6, 34, 0.7, 0.32, 0.62, 0.85, 1.5, 'dart') },
+  { id: 'stone_loach', name: 'Cá Bống Đá', englishName: 'Stone Loach', rarity: COMMON, silhouette: 'perch', diet: 'bottom',
+    colors: col('#7d6d52', '#4d4332', '#c7b896', '#8a7858', '#b49a6a', 'mottled'),
+    sizeRange: [8, 16], weightRange: [0.03, 0.14], baseValue: 26, baseXp: 18, zones: ['mountain_stream'], depthRange: [0.2, 0.85],
+    activeTimes: ALL, weight: 34, description: 'Nấp dưới hòn đá, phóng ra táp mồi nhanh như chớp.', fightProfile: FP(0.4, 24, 0.65, 0.25, 0.45, 0.7, 1.6, 'zigzag') },
+  { id: 'brook_trout', name: 'Cá Hồi Suối', englishName: 'Brook Trout', rarity: UNCOMMON, silhouette: 'trout', diet: 'predator',
+    colors: col('#5b7a58', '#324a33', '#f0e4c8', '#e57a50', '#9fd0ff', 'spots'),
+    sizeRange: [25, 50], weightRange: [0.5, 2.4], baseValue: 98, baseXp: 60, zones: ['mountain_stream'], depthRange: [0.15, 0.7],
+    activeTimes: ['dawn', 'day'], weight: 24, description: 'Đốm xanh viền hồng trên thân màu rêu, ưa nước lạnh.', fightProfile: FP(0.96, 56, 0.82, 0.44, 0.98, 1.0, 1.36, 'burst') },
+  { id: 'stream_bagarius', name: 'Cá Chiên Suối', englishName: 'Goonch Catfish', rarity: UNCOMMON, silhouette: 'catfish', diet: 'bottom',
+    colors: col('#5d5a52', '#38352e', '#c9c4b4', '#6e6a5e', '#a69f8a', 'whiskers'),
+    sizeRange: [45, 95], weightRange: [2, 9], baseValue: 145, baseXp: 82, zones: ['mountain_stream'], depthRange: [0.5, 1.0],
+    activeTimes: ['dusk', 'night'], weight: 20, description: 'Chúa tể vực sâu dưới thác, khỏe và hung dữ.', fightProfile: FP(1.22, 76, 0.64, 0.38, 1.2, 1.3, 1.32, 'deep_pull') },
+  { id: 'golden_trout', name: 'Cá Hồi Vàng Núi', englishName: 'Golden Trout', rarity: RARE, silhouette: 'trout', diet: 'predator',
+    colors: col('#e8b53c', '#b57a1c', '#fff0b8', '#f0a030', '#ff7a45', 'spots'),
+    sizeRange: [40, 68], weightRange: [1.5, 4.4], baseValue: 290, baseXp: 150, zones: ['mountain_stream'], depthRange: [0.3, 0.85],
+    activeTimes: ['dawn', 'day'], weight: 11, description: 'Sắc vàng óng như được đúc từ nắng, cực kỳ nhanh nhẹn.', fightProfile: FP(1.35, 82, 0.9, 0.5, 1.4, 1.1, 1.25, 'burst') },
+  { id: 'anh_vu', name: 'Cá Anh Vũ Huyền Bí', englishName: 'Anh Vu Barbel', rarity: EPIC, silhouette: 'carp', diet: 'herbivore',
+    colors: col('#6c85a0', '#3a5068', '#d6e2ee', '#7c9ab8', '#b0cce6', 'scales'),
+    sizeRange: [50, 80], weightRange: [3, 9], baseValue: 620, baseXp: 300, zones: ['mountain_stream'], depthRange: [0.5, 1.0],
+    activeTimes: ['dawn', 'day'], weight: 5, description: 'Loài cá quý hiếm bậc nhất, ăn rêu đá nơi nước chảy xiết.', fightProfile: FP(1.45, 98, 0.72, 0.42, 1.4, 1.4, 1.24, 'sweeping') },
+  { id: 'silver_dragon_eel', name: 'Thủy Long Suối Bạc', englishName: 'Silver Stream Dragon', rarity: LEGENDARY, silhouette: 'eel', diet: 'predator',
+    colors: col('#d6e2ee', '#8aa4bd', '#f4f9ff', '#52c4ff', '#aee6ff', 'stripes'),
+    sizeRange: [120, 210], weightRange: [8, 20], baseValue: 1600, baseXp: 720, zones: ['mountain_stream'], depthRange: [0.7, 1.0],
+    activeTimes: ['night'], weight: 2.2, description: 'Truyền thuyết kể về con rồng bạc lội dưới thác nước vào đêm trăng.', fightProfile: FP(1.82, 130, 0.9, 0.5, 1.7, 1.45, 1.18, 'sweeping') },
+
+  // ===================== MANGROVE SWAMP =====================
+  { id: 'mudskipper', name: 'Cá Thòi Lòi', englishName: 'Giant Mudskipper', rarity: COMMON, silhouette: 'perch', diet: 'bottom',
+    colors: col('#7a8a5c', '#4a5a38', '#d8dcb8', '#6a7a4a', '#f0c060', 'spots'),
+    sizeRange: [10, 20], weightRange: [0.05, 0.25], baseValue: 56, baseXp: 36, zones: ['mangrove_swamp'], depthRange: [0, 0.4],
+    activeTimes: ['dawn', 'day', 'dusk'], weight: 36, description: 'Bò trên bùn lúc thủy triều xuống, mắt lồi ngộ nghĩnh.', fightProfile: FP(0.62, 30, 0.78, 0.34, 0.7, 0.8, 1.5, 'zigzag') },
+  { id: 'mullet', name: 'Cá Đối Mục', englishName: 'Flathead Mullet', rarity: COMMON, silhouette: 'slender', diet: 'herbivore',
+    colors: col('#9aaeb8', '#5e7480', '#eef3f5', '#8aa0ac', '#c8dae2', 'scales'),
+    sizeRange: [25, 50], weightRange: [0.4, 2.2], baseValue: 82, baseXp: 50, zones: ['mangrove_swamp'], depthRange: [0.1, 0.6],
+    activeTimes: ['dawn', 'day'], weight: 36, description: 'Nhảy vọt khỏi mặt nước khi bị đuổi.', fightProfile: FP(0.86, 50, 0.7, 0.32, 0.86, 1.0, 1.45, 'dart') },
+  { id: 'mangrove_jack', name: 'Cá Hồng Rừng Đước', englishName: 'Mangrove Jack', rarity: UNCOMMON, silhouette: 'perch', diet: 'predator',
+    colors: col('#b5503c', '#7a2e24', '#f0c8b8', '#c8604a', '#ffb090', 'scales'),
+    sizeRange: [35, 70], weightRange: [1.2, 6], baseValue: 155, baseXp: 90, zones: ['mangrove_swamp'], depthRange: [0.25, 0.8],
+    activeTimes: ['dawn', 'dusk', 'night'], weight: 22, description: 'Ẩn trong rễ đước rồi lao ra giật mồi, kéo thẳng vào rễ.', fightProfile: FP(1.26, 78, 0.76, 0.42, 1.26, 1.2, 1.34, 'burst') },
+  { id: 'mud_goby', name: 'Cá Bống Tượng', englishName: 'Marbled Goby', rarity: UNCOMMON, silhouette: 'catfish', diet: 'bottom',
+    colors: col('#7a6a4a', '#4a3e2a', '#c8b898', '#8a7656', '#d8b878', 'mottled'),
+    sizeRange: [30, 60], weightRange: [1, 4.5], baseValue: 205, baseXp: 110, zones: ['mangrove_swamp'], depthRange: [0.4, 1.0],
+    activeTimes: ['dusk', 'night'], weight: 18, description: 'Đặc sản đầm lầy, vằn đá hoa cương trên thân nâu.', fightProfile: FP(1.1, 70, 0.6, 0.36, 1.1, 1.25, 1.32, 'deep_pull') },
+  { id: 'barramundi', name: 'Cá Chẽm', englishName: 'Barramundi', rarity: UNCOMMON, silhouette: 'perch', diet: 'predator',
+    colors: col('#a8b8c0', '#667a86', '#f0f4f6', '#8a9ea8', '#d8e8f0', 'scales'),
+    sizeRange: [55, 110], weightRange: [3, 18], baseValue: 270, baseXp: 140, zones: ['mangrove_swamp'], depthRange: [0.35, 0.9],
+    activeTimes: ['dusk', 'night', 'dawn'], weight: 16, description: 'Vua cá nước lợ, bật nhảy và vùng vẫy dữ dội.', fightProfile: FP(1.4, 92, 0.8, 0.46, 1.45, 1.3, 1.28, 'burst') },
+  { id: 'giant_trevally', name: 'Cá Khế Khổng Lồ', englishName: 'Giant Trevally', rarity: RARE, silhouette: 'tuna', diet: 'predator',
+    colors: col('#7a8a98', '#46566a', '#e6ecf0', '#5a6a7e', '#c0d0dc', 'scales'),
+    sizeRange: [70, 130], weightRange: [8, 32], baseValue: 580, baseXp: 290, zones: ['mangrove_swamp'], depthRange: [0.45, 1.0],
+    activeTimes: ['day', 'dusk'], weight: 11, description: 'Tay săn mồi tốc độ, lực kéo như xe tải.', fightProfile: FP(1.85, 125, 0.9, 0.5, 1.8, 1.35, 1.2, 'burst') },
+  { id: 'swamp_ray', name: 'Cá Đuối Đầm Lầy', englishName: 'Swamp Stingray', rarity: EPIC, silhouette: 'ray', diet: 'bottom',
+    colors: col('#6a5a46', '#3e3226', '#d8caa8', '#7a6a52', '#e8c88a', 'spots'),
+    sizeRange: [80, 150], weightRange: [12, 40], baseValue: 1000, baseXp: 490, zones: ['mangrove_swamp'], depthRange: [0.55, 1.0],
+    activeTimes: ['night', 'dawn'], weight: 5, description: 'Lượn êm dưới đáy bùn, ghì cần xuống nặng như đá.', fightProfile: FP(1.95, 140, 0.7, 0.4, 1.8, 1.5, 1.2, 'deep_pull') },
+  { id: 'bull_shark', name: 'Cá Mập Bò Ngập Mặn', englishName: 'Bull Shark', rarity: LEGENDARY, silhouette: 'tuna', diet: 'predator',
+    colors: col('#6c7a84', '#3a4650', '#e4eaee', '#566570', '#a8b8c4', 'none'),
+    sizeRange: [160, 260], weightRange: [60, 190], baseValue: 2200, baseXp: 920, zones: ['mangrove_swamp'], depthRange: [0.65, 1.0],
+    activeTimes: ['dusk', 'night'], weight: 2.2, description: 'Kẻ săn mồi đáng sợ nhất đầm lầy. Cần dây cáp thép và vợt cần cẩu!', fightProfile: FP(2.3, 170, 0.9, 0.5, 2.2, 1.55, 1.15, 'burst') },
+
+  // ===================== FROZEN LAKE =====================
+  { id: 'ice_smelt', name: 'Cá Cơm Băng', englishName: 'Ice Smelt', rarity: COMMON, silhouette: 'slender', diet: 'plankton',
+    colors: col('#c4dcea', '#8aaec4', '#f4fbff', '#a8c8da', '#e6f6ff', 'scales'),
+    sizeRange: [12, 22], weightRange: [0.03, 0.14], baseValue: 140, baseXp: 70, zones: ['frozen_lake'], depthRange: [0, 0.5],
+    activeTimes: ALL, weight: 38, description: 'Thân trong như thủy tinh, bơi từng đàn dưới lớp băng mỏng.', fightProfile: FP(0.7, 40, 0.82, 0.34, 0.76, 0.8, 1.4, 'dart') },
+  { id: 'ice_perch', name: 'Cá Rô Vàng Bắc', englishName: 'Yellow Perch', rarity: COMMON, silhouette: 'perch', diet: 'predator',
+    colors: col('#c8a83c', '#7a6a22', '#f4ecb8', '#e0702c', '#f0d878', 'stripes'),
+    sizeRange: [18, 34], weightRange: [0.2, 1.0], baseValue: 185, baseXp: 90, zones: ['frozen_lake'], depthRange: [0.1, 0.65],
+    activeTimes: ['day', 'dawn', 'dusk'], weight: 34, description: 'Sọc đen trên nền vàng, cắn mồi cực háo hức.', fightProfile: FP(0.9, 52, 0.7, 0.36, 0.92, 0.95, 1.38, 'zigzag') },
+  { id: 'whitefish', name: 'Cá Trắng Hồ Băng', englishName: 'Lake Whitefish', rarity: UNCOMMON, silhouette: 'trout', diet: 'omnivore',
+    colors: col('#c0c8cc', '#7a868c', '#f6f8f8', '#9aa6ac', '#e0eaee', 'scales'),
+    sizeRange: [35, 60], weightRange: [1, 4], baseValue: 310, baseXp: 150, zones: ['frozen_lake'], depthRange: [0.3, 0.85],
+    activeTimes: ['dawn', 'day'], weight: 22, description: 'Thịt trắng béo ngậy, cắn câu rất nhẹ nhàng.', fightProfile: FP(1.15, 70, 0.8, 0.4, 1.15, 1.1, 1.3, 'burst') },
+  { id: 'arctic_char', name: 'Cá Hồi Bắc Cực', englishName: 'Arctic Char', rarity: UNCOMMON, silhouette: 'trout', diet: 'predator',
+    colors: col('#4a7088', '#2a4458', '#f6c8a8', '#e8602c', '#ffa070', 'spots'),
+    sizeRange: [45, 85], weightRange: [2, 9], baseValue: 430, baseXp: 210, zones: ['frozen_lake'], depthRange: [0.35, 0.9],
+    activeTimes: ['dusk', 'dawn'], weight: 20, description: 'Bụng đỏ cam rực rỡ, săn mồi mạnh mẽ trong nước lạnh.', fightProfile: FP(1.4, 88, 0.85, 0.46, 1.4, 1.2, 1.26, 'burst') },
+  { id: 'burbot', name: 'Cá Tuyết Nước Ngọt', englishName: 'Burbot', rarity: RARE, silhouette: 'catfish', diet: 'bottom',
+    colors: col('#6a6a3e', '#3e3e22', '#d4d0a0', '#7a7a4a', '#b8b078', 'mottled'),
+    sizeRange: [55, 110], weightRange: [3, 15], baseValue: 720, baseXp: 330, zones: ['frozen_lake'], depthRange: [0.55, 1.0],
+    activeTimes: ['night', 'dusk'], weight: 11, description: 'Loài duy nhất hoạt động mạnh nhất giữa mùa đông giá buốt.', fightProfile: FP(1.6, 100, 0.6, 0.38, 1.5, 1.4, 1.24, 'deep_pull') },
+  { id: 'ice_pike', name: 'Cá Măng Băng Lam', englishName: 'Blue Ice Pike', rarity: EPIC, silhouette: 'slender', diet: 'predator',
+    colors: col('#4a8ab8', '#24527a', '#e0f2ff', '#78b8e8', '#bfe8ff', 'spots'),
+    sizeRange: [90, 150], weightRange: [6, 25], baseValue: 1350, baseXp: 640, zones: ['frozen_lake'], depthRange: [0.4, 0.9],
+    activeTimes: ['day', 'dusk'], weight: 5, description: 'Thân lam như băng cổ, lao ra từ khe nứt với tốc độ chóng mặt.', fightProfile: FP(1.95, 138, 0.92, 0.5, 1.9, 1.4, 1.18, 'burst') },
+  { id: 'lake_sturgeon', name: 'Cá Tầm Hồ Băng', englishName: 'Lake Sturgeon', rarity: EPIC, silhouette: 'sturgeon', diet: 'bottom',
+    colors: col('#5e6e7a', '#34424e', '#d4dee4', '#7c8e9c', '#b4c8d6', 'plates'),
+    sizeRange: [110, 220], weightRange: [15, 80], baseValue: 1700, baseXp: 780, zones: ['frozen_lake'], depthRange: [0.65, 1.0],
+    activeTimes: ['night', 'dawn'], weight: 5, description: 'Hóa thạch sống sống trăm năm dưới đáy hồ lạnh.', fightProfile: FP(2.0, 150, 0.6, 0.4, 1.9, 1.55, 1.2, 'deep_pull') },
+  { id: 'greenland_shark', name: 'Cá Mập Greenland Cổ Đại', englishName: 'Greenland Shark', rarity: LEGENDARY, silhouette: 'tuna', diet: 'predator',
+    colors: col('#5a6a76', '#2e3a44', '#aab8c2', '#4a5864', '#8ea0ae', 'mottled'),
+    sizeRange: [240, 420], weightRange: [150, 400], baseValue: 5400, baseXp: 2000, zones: ['frozen_lake'], depthRange: [0.75, 1.0],
+    activeTimes: ['night'], weight: 2.2, description: 'Sinh vật sống thọ nhất hành tinh, thân hình khổng lồ lờ đờ nhưng khỏe khủng khiếp.', fightProfile: FP(2.5, 200, 0.65, 0.44, 2.3, 1.7, 1.12, 'deep_pull') },
+];
+
+// Existing species that also live in the new zones
+export const EXTRA_ZONE_LINKS = {
+  old_boot: ['stocked_pond', 'mountain_stream', 'mangrove_swamp', 'frozen_lake'],
+  rusty_can: ['stocked_pond', 'mountain_stream', 'mangrove_swamp'],
+  drift_bottle: ['mangrove_swamp', 'frozen_lake'],
+  crucian_carp: ['stocked_pond'],
+  golden_carp: ['stocked_pond'],
+  jade_koi: ['stocked_pond'],
+  snakehead: ['stocked_pond', 'mangrove_swamp'],
+  rainbow_trout: ['mountain_stream'],
+  river_dace: ['mountain_stream'],
+  river_pike: ['mountain_stream'],
+  sea_bass: ['mangrove_swamp'],
+  red_snapper: ['mangrove_swamp'],
+};
+
+// Diet tags for bait / nest affinity (fish defined in fishData.js)
+export const DIET_BY_ID = {
+  crucian_carp: 'omnivore', climbing_perch: 'omnivore', snakehead: 'predator', golden_carp: 'herbivore',
+  night_catfish: 'bottom', jade_koi: 'herbivore', dragon_carp: 'herbivore',
+  river_dace: 'plankton', river_bream: 'omnivore', rainbow_trout: 'predator', river_pike: 'predator',
+  redtail_catfish: 'bottom', river_sturgeon: 'bottom', emperor_arowana: 'predator',
+  sea_sardine: 'plankton', sea_mackerel: 'predator', red_snapper: 'omnivore', sea_bass: 'predator',
+  barracuda: 'predator', giant_grouper: 'predator', moonlight_ray: 'bottom',
+  mahi_mahi: 'predator', flying_fish: 'plankton', yellowfin_tuna: 'predator', swordfish: 'predator',
+  lantern_angler: 'predator', blue_marlin: 'predator', abyssal_oarfish: 'plankton', ancient_coelacanth: 'predator',
+};
+
+export function getFishDiet(fish) {
+  if (fish.isJunk) return 'junk';
+  return fish.diet || DIET_BY_ID[fish.id] || 'omnivore';
+}
