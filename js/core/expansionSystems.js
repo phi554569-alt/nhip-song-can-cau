@@ -654,21 +654,37 @@ export function grillFishFromKeepnet(save, uid = null) {
   return { ok: true, entry, hungerGain, energyGain };
 }
 
-/** Grills/eats a fish directly from the player's Personal Aquarium to restore hunger & energy! */
-export function eatFishFromAquarium(save, uid = null) {
-  const list = save.aquarium || [];
-  if (list.length === 0) {
+/** Grills/eats a fish directly from the player's Personal Aquarium (any tank!) to restore hunger & energy! */
+export function eatFishFromAquarium(save, uid = null, tankId = null) {
+  let targetList = save.aquarium || [];
+  let foundTank = 'freshwater';
+  if (save.miniAquarium?.tanks) {
+    const ids = tankId ? [tankId] : Object.keys(save.miniAquarium.tanks);
+    for (const tid of ids) {
+      const l = save.miniAquarium.tanks[tid] || [];
+      if (uid ? l.some((x) => x.uid === uid) : l.length > 0) {
+        targetList = l;
+        foundTank = tid;
+        break;
+      }
+    }
+  }
+  if (targetList.length === 0) {
     return { ok: false, reason: 'Bể cá đang trống! Hãy đưa cá vào bể để trưng bày, bán hoặc nướng ăn.' };
   }
-  let idx = uid ? list.findIndex((x) => x.uid === uid) : 0;
+  let idx = uid ? targetList.findIndex((x) => x.uid === uid) : 0;
   if (idx < 0) return { ok: false, reason: 'Không tìm thấy con cá này trong bể!' };
-  const [entry] = list.splice(idx, 1);
+  const [entry] = targetList.splice(idx, 1);
+  if (foundTank === 'freshwater') save.aquarium = targetList;
 
-  const { hungerGain, energyGain } = getFishMealStats(entry.weightKg);
+  const hasBbq = Boolean(save.camp?.activeExtras?.includes?.('camp_bbq'));
+  const baseMeal = getFishMealStats(entry.weightKg);
+  const hungerGain = Math.round(baseMeal.hungerGain * (hasBbq ? 1.2 : 1));
+  const energyGain = Math.round(baseMeal.energyGain * (hasBbq ? 1.15 : 1));
   save.angler.hunger = Math.min(100, (save.angler.hunger || 0) + hungerGain);
   save.angler.energy = Math.min(100, (save.angler.energy || 0) + energyGain);
   save.stats.craftedCount = (save.stats.craftedCount || 0) + 1;
-  return { ok: true, entry, hungerGain, energyGain };
+  return { ok: true, entry, hungerGain, energyGain, tankId: foundTank };
 }
 
 /** Crafts special mixed baits or homemade groundbait nests using food, base baits, nests & keepnet fish. */

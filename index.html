@@ -170,6 +170,16 @@
         <canvas id="sonar-canvas" width="208" height="126"></canvas>
         <div id="sonar-status" class="sonar-status">🎯 Đang quét đáy hồ...</div>
       </aside>
+
+      <!-- Live Underwater Bite Cam PiP Viewport (key 4) -->
+      <aside id="underwater-cam-panel" class="sonar-panel ucam-panel hidden" aria-label="Camera Dưới Nước">
+        <div class="sonar-head">
+          <span>📷 Camera Dưới Nước (4)</span>
+          <button id="btn-ucam-close" class="hud-chat-mini-btn" type="button" aria-label="Đóng Camera đáy">✕</button>
+        </div>
+        <canvas id="underwater-cam-canvas" width="248" height="148"></canvas>
+        <div id="underwater-cam-status" class="sonar-status">🌊 Thả câu để soi cận cảnh dưới nước</div>
+      </aside>
     </div>
 
     <!-- Center Top Banners Stack: World Event, Tournament, Co-op Assist & Spot Swap (auto-stacked cleanly!) -->
@@ -234,6 +244,13 @@
         <button id="btn-campfire-quick" class="action-pill" type="button" title="Mở Bếp lửa bờ hồ nướng cá & chế tạo mồi (O)">🔥 Bếp (O)</button>
         <button id="btn-eat" class="action-pill" type="button" title="Ăn (E)">🍞 Ăn (E)</button>
         <button id="btn-drink" class="action-pill" type="button" title="Uống (Q)">🥤 Uống (Q)</button>
+        <button id="btn-ucam" class="action-pill v3-pill" type="button" title="Bật / Tắt Camera Dưới Nước soi cá rỉa mồi (phím 4)">📷 Cam Đáy (4)</button>
+        <button id="btn-photo" class="action-pill v3-pill" type="button" title="Chế Độ Chụp Ảnh 360° & Tải PNG (phím 5)">📸 Chụp (5)</button>
+        <button id="btn-boat" class="action-pill v3-pill" type="button" title="Ra khơi / Cập bờ bằng Thuyền 3D (phím 6)">🚣 Thuyền (6)</button>
+        <button id="btn-anchor" class="action-pill v3-pill hidden" type="button" title="Thả neo / Nhổ neo thuyền để tự lái bằng WASD/Mũi tên">⚓ Đã neo</button>
+        <button id="btn-trap" class="action-pill v3-pill" type="button" title="Thả / Kéo Lồng Bắt Tôm Cua cạnh cầu gỗ (phím 7)">🦀 Lồng (7)</button>
+        <button id="btn-squid-lamp" class="action-pill v3-pill" type="button" title="Bật / Tắt Đèn Rọi Mực Đêm dụ mực phát sáng (phím 8)">💡 Đèn Mực (8)</button>
+        <button id="btn-radio" class="action-pill v3-pill" type="button" title="Đổi kênh Radio Chill Lo-fi / Guitar / Thiên Nhiên (phím 9)">📻 Radio (9)</button>
       </div>
       <div id="context-hint" class="context-hint">Giữ chuột / chạm vào mặt nước để nạp lực quăng cần</div>
       <button id="btn-coop-help" class="action-pill coop-help-btn hidden" type="button" title="Gọi bạn bè cùng hồ chạy tới phụ kéo cá khủng!">🆘 Gọi phụ kéo!</button>
@@ -520,6 +537,29 @@
             </div>
           </div>
         </div>
+
+        <!-- MP Tab 6: Room Raid Boss & 3×3 Fish Bingo -->
+        <div id="mp-pane-raid" class="mp-pane hidden">
+          <div class="mp-room-grid">
+            <div class="mp-room-card mp-room-wide">
+              <h3>🐙 Sự Kiện Raid Boss Toàn Phòng (Kraken / Megalodon / Thủy Long)</h3>
+              <p class="modal-sub">Triệu hồi Thủy Quái khổng lồ giữa hồ! Quăng vào vùng xoáy để cả phòng cùng trừ thanh máu chung và chia thưởng khủng.</p>
+              <div id="mp-raid-status" class="mp-tourn-box"></div>
+              <div class="mp-input-row" style="margin-top:8px;">
+                <button id="btn-mp-start-raid" class="primary-btn" type="button">🐙 Triệu Hồi Raid Boss Ngay!</button>
+              </div>
+            </div>
+
+            <div class="mp-room-card mp-room-wide">
+              <h3>🎲 Bingo Cá 3×3 (Hoàn thành 1 hàng ngang / dọc / chéo để thắng +1.200 xu!)</h3>
+              <div id="mp-bingo-status" class="modal-sub">Chưa mở ván Bingo — bấm nút bên dưới để bắt đầu!</div>
+              <div id="mp-bingo-grid" class="bingo-grid"></div>
+              <div class="mp-input-row" style="margin-top:8px;">
+                <button id="btn-mp-start-bingo" class="primary-btn" type="button">🎲 Mở Bảng Bingo Mới (Theo Hồ Hiện Tại)</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -576,15 +616,22 @@
           </div>
         </div>
 
-        <!-- Hub Tab 5: Animated Personal / Friend Aquarium -->
+        <!-- Hub Tab 5: Animated Personal / Friend Mini Aquarium Empire -->
         <div id="hub-pane-aquarium" class="mp-pane hidden">
           <div class="hub-aq-head">
-            <strong id="hub-aq-title">🐠 Bể cá trưng bày của bạn</strong>
-            <button id="btn-hub-aq-mine" class="secondary-btn small-nav-btn hidden" type="button">← Về bể cá của tôi</button>
+            <strong id="hub-aq-title">🐠 Thủy Cung Mini của bạn</strong>
+            <div class="hub-aq-head-actions">
+              <button id="btn-hub-aq-feed" class="small-btn" type="button" title="Cho cá ăn giúp cá lớn dần theo thời gian & tăng giá trị!">🍤 Cho ăn (+Lớn)</button>
+              <button id="btn-hub-aq-claim" class="small-btn" type="button" title="Thu tiền vé tham quan Thủy cung thụ động!">🎟 Thu vé (+0 xu)</button>
+              <button id="btn-hub-aq-mine" class="secondary-btn small-nav-btn hidden" type="button">← Về bể cá của tôi</button>
+            </div>
           </div>
+          <div id="hub-aq-tanks" class="filter-pills" style="margin-bottom:6px;"></div>
+          <div id="hub-aq-income-bar" class="hub-relic-bar">🎟 Thu nhập tham quan: 0 xu/phút · Chờ nhận: 0 xu</div>
           <div class="hub-aq-stage">
             <canvas id="hub-aq-canvas" width="740" height="310"></canvas>
           </div>
+          <div id="hub-aq-decors" class="hub-decors-bar"></div>
           <div id="hub-aq-list" class="hub-aq-list"></div>
         </div>
 
@@ -598,6 +645,37 @@
           <div id="hub-skins-grid" class="hub-titles-grid"></div>
           <h3 class="hub-section-title">🏷️ Danh hiệu Cần thủ</h3>
           <div id="hub-titles-grid" class="hub-titles-grid"></div>
+        </div>
+
+        <!-- Hub Tab 7: Boats, Companion Pets, 3D Wardrobe & Camp Upgrades -->
+        <div id="hub-pane-camp" class="mp-pane hidden hub-scroll-pane">
+          <h3 class="hub-section-title" style="margin-top:0;">🚣 Đội Thuyền & Kayak 3D (Chèo tự do ra giữa hồ bằng WASD/Mũi tên!)</h3>
+          <div id="hub-boats-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">🐕 Thú Cưng Đồng Hành 3D (Báo cá hiếm, lặn vớt kho báu & cho ăn lên cấp!)</h3>
+          <div id="hub-pets-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">🧥 Thời Trang Cần Thủ 3D (Mũ, Áo khoác, Kính phân cực, Ba lô)</h3>
+          <div id="hub-wardrobe-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">⛺ Nâng Cấp Lều & Bãi Trại 3D (Glamping, Lầu gỗ, Đèn RGB, BBQ, Ghế dù, Loa)</h3>
+          <div id="hub-camp-grid" class="hub-skills-grid"></div>
+        </div>
+
+        <!-- Hub Tab 8: Tackle Rig Builder (Hooks + Sinkers + Leaders) & Crab Traps -->
+        <div id="hub-pane-tackle" class="mp-pane hidden hub-scroll-pane">
+          <div id="hub-tackle-summary" class="hub-relic-bar">🪝 Giàn câu hiện tại: Lưỡi Chuẩn · Chì 15g · Thẻo Cước</div>
+          <h3 class="hub-section-title">🪝 Lưỡi Câu Chuyên Dụng</h3>
+          <div id="hub-hooks-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">⚖️ Chì Neo & Chì Dạ Quang</h3>
+          <div id="hub-sinkers-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">💎 Dây Thẻo (Fluorocarbon / Cáp Thép)</h3>
+          <div id="hub-leaders-grid" class="hub-skills-grid"></div>
+          <h3 class="hub-section-title">🦀 Lồng Bắt Tôm Cua (Thả cạnh cầu bằng phím 7)</h3>
+          <div id="hub-traps-grid" class="hub-skills-grid"></div>
+        </div>
+
+        <!-- Hub Tab 9: Story Quests ("Lão Ngư 8 Miền") -->
+        <div id="hub-pane-story" class="mp-pane hidden hub-scroll-pane">
+          <div id="hub-story-summary" class="hub-relic-bar">📖 Cốt Truyện "Lão Ngư 8 Miền" — Hoàn thành thử thách tại 8 hồ để mở khóa phần thưởng độc quyền!</div>
+          <div id="hub-story-grid" class="hub-quests-list"></div>
         </div>
       </div>
     </section>
@@ -713,12 +791,20 @@
         </div>
 
         <div class="pause-backup-box">
-          <h3>🌤️ Trải nghiệm nhanh Hiệu ứng Thời tiết & Đèn pin (đồng bộ cả phòng nếu đang Online)</h3>
+          <h3>🌤️ Trải nghiệm nhanh Thời tiết, 4 Mùa & Sự kiện Hiếm (Trăng Máu / Cực Quang)</h3>
           <div id="pause-env-presets" class="pause-env-presets">
-            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="dawn">🌅 Bình minh (Sương mù)</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="dawn">🌅 Bình minh</button>
             <button type="button" class="secondary-btn small-nav-btn" data-env-preset="day">☀️ Ban ngày</button>
-            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="storm">⛈️ Mưa lớn & Sấm chớp</button>
-            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="night">🌙 Đêm + Đèn pin (Góc 1)</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="storm">⛈️ Giông bão</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="night">🌙 Đêm mưa</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="blood_moon">🩸 Đêm Trăng Máu</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-env-preset="aurora_surge">🌌 Cực Quang Bùng Nổ</button>
+          </div>
+          <div id="pause-season-presets" class="pause-env-presets" style="margin-top:6px;">
+            <button type="button" class="secondary-btn small-nav-btn" data-season-preset="spring">🌸 Xuân</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-season-preset="summer">☀️ Hạ</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-season-preset="autumn">🍂 Thu</button>
+            <button type="button" class="secondary-btn small-nav-btn" data-season-preset="winter">❄️ Đông</button>
           </div>
         </div>
 
@@ -762,6 +848,24 @@
         </div>
       </div>
     </section>
+
+    <!-- ARTISTIC 360° PHOTO MODE OVERLAY (key 5) -->
+    <div id="photo-vignette" class="photo-vignette hidden" aria-hidden="true"></div>
+    <div id="photo-flash" class="photo-flash" aria-hidden="true"></div>
+    <div id="photo-mode-overlay" class="photo-mode-overlay hidden" role="dialog" aria-label="Chế độ Chụp ảnh 360°">
+      <div class="photo-top-hint">📸 <strong>Chế Độ Chụp Ảnh 360°</strong> · Kéo chuột phải / giữa (hoặc Alt+kéo) để xoay góc tự do · Lăn chuột để thu phóng · Nhấn <code>Esc</code> hoặc <code>5</code> để thoát</div>
+      <div class="photo-bar glass-panel">
+        <div id="photo-filter-bar" class="filter-pills"></div>
+        <div class="photo-controls">
+          <label class="photo-opt"><span>Thu phóng</span><input id="photo-zoom-slider" type="range" min="0.55" max="1.65" step="0.05" value="1" /></label>
+          <label class="photo-opt"><input id="photo-vignette-toggle" type="checkbox" checked /><span>Viền tối phim</span></label>
+          <label class="photo-opt"><input id="photo-watermark-toggle" type="checkbox" checked /><span>Dấu tên hồ</span></label>
+          <button id="btn-photo-reset-angle" class="secondary-btn small-nav-btn" type="button">🧭 Đặt lại góc</button>
+          <button id="btn-photo-capture" class="primary-btn small-nav-btn" type="button">📸 Chụp & Lưu PNG</button>
+          <button id="btn-photo-close" class="secondary-btn small-nav-btn" type="button">✕ Thoát</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="./js/main.js?v=21"></script>

@@ -78,6 +78,40 @@ import {
   writeSaveData,
 } from './core/storage.js?v=21';
 import { TimeWeatherSystem } from './core/timeWeather.js?v=21';
+import {
+  BOATS,
+  BOAT_BY_ID,
+  CAMP_EXTRAS,
+  CAMP_EXTRA_BY_ID,
+  CAMP_TENTS,
+  CAMP_TENT_BY_ID,
+  HOOK_BY_ID,
+  LEADER_BY_ID,
+  MUTANT_VARIANTS,
+  PETS,
+  PET_BY_ID,
+  RADIO_STATIONS,
+  SEASON_BY_ID,
+  SINKER_BY_ID,
+  TANK_DECORS,
+  TANK_DECOR_BY_ID,
+  TANK_THEME_BY_ID,
+  TRAP_TYPES,
+  TRAP_TYPE_BY_ID,
+  WARDROBE,
+  accrueAquariumIncome,
+  advanceStoryOnCatch,
+  claimStoryStageReward,
+  computeBoatOffshoreMetrics,
+  createBingoGame,
+  createRaidBossEvent,
+  ensureMiniAquarium,
+  ensureStoryProgress,
+  feedMiniAquarium,
+  getTackleRigModifiers,
+  markBingoCatch,
+  rollTrapCatch,
+} from './core/v3Systems.js?v=21';
 import { SoundEngine } from './audio/soundEngine.js?v=21';
 import { MultiplayerClient } from './net/multiplayerClient.js?v=21';
 import { VoiceChatManager } from './net/voiceChat.js?v=21';
@@ -86,9 +120,11 @@ import { WaterSimulation } from './physics/waterSim.js?v=21';
 import { AnglerRenderer } from './render/anglerRenderer.js?v=21';
 import { EnvironmentRenderer } from './render/environment.js?v=21';
 import { SonarRenderer } from './render/sonarRenderer.js?v=21';
+import { UnderwaterCamRenderer } from './render/underwaterCam.js?v=21';
 import { WebGL3DEngine } from './render/webgl3d/webglEngine.js?v=21';
 import { WorldRenderer } from './render/worldRenderer.js?v=21';
 import { InputManager } from './ui/inputManager.js?v=21';
+import { PhotoModeController } from './ui/photoMode.js?v=21';
 import { UIManager } from './ui/uiManager.js?v=21';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -108,11 +144,15 @@ class FishingGame {
     this.physics = new FishingPhysics();
     this.env = new EnvironmentRenderer();
     this.sonar = new SonarRenderer();
+    this.underwaterCam = new UnderwaterCamRenderer();
     this.anglerRenderer = new AnglerRenderer();
     this.webgl3d = new WebGL3DEngine(this.bg3dCanvas);
     this.renderer = new WorldRenderer(this.env, this.anglerRenderer, this.webgl3d);
 
     this._validateEquip();
+    ensureMiniAquarium(this.save);
+    ensureStoryProgress(this.save);
+    this.sound.setRadioStation(this.save.settings.radioStation || 'off');
     this.gear = this._computeGear();
 
     this.pointerInWater = false;
@@ -124,6 +164,10 @@ class FishingGame {
     this.lastGateToastAt = 0;
     this.lastCoopHelpSentAt = 0;
     this.localWorldEvent = createWorldEvent(this.save.currentZone, 600);
+    this.localRaidBoss = null;
+    this.localBingo = null;
+    this.petForageTimer = 38;
+    this._prePhotoCamMode = null;
     ensureDailyQuests(this.save);
     syncUnlockedTitles(this.save);
     syncAchievements(this.save);
@@ -216,6 +260,70 @@ class FishingGame {
       onDrink: () => this.quickConsume('drink'),
       onOrbitReset: () => this.resetCameraOrbit(true),
       onResetSave: () => this.resetAllProgress(),
+      // v3.0 Ultra callbacks
+      onFeedAquarium: (tid) => this.feedActiveAquarium(tid),
+      onClaimAquariumIncome: () => this.claimAquariumTicketIncome(),
+      onSelectTank: (tid) => this.selectAquariumTank(tid),
+      onUnlockTank: (tid) => this.unlockAquariumTank(tid),
+      onBuyTankDecor: (tid, did) => this.buyAquariumDecor(tid, did),
+      onSelectOrBuyBoat: (id) => this.selectOrBuyBoat(id),
+      onSelectOrBuyPet: (id) => this.selectOrBuyPet(id),
+      onFeedPet: (id) => this.feedCompanionPet(id),
+      onSelectOrBuyWardrobe: (cat, id) => this.selectOrBuyWardrobe(cat, id),
+      onSelectOrBuyCampTent: (id) => this.selectOrBuyCampTent(id),
+      onToggleOrBuyCampExtra: (id) => this.toggleOrBuyCampExtra(id),
+      onSelectOrBuyTackle: (cat, id) => this.selectOrBuyTackle(cat, id),
+      onSelectOrBuyTrap: (id) => this.selectOrBuyTrap(id),
+      onClaimStory: (zid) => this.claimStoryStage(zid),
+      onStartRaid: () => this.startRaidBoss(),
+      onStartBingo: () => this.startBingoGame(),
+      onToggleUnderwaterCam: () => this.toggleUnderwaterCam(),
+      onTogglePhotoMode: () => this.togglePhotoMode(),
+      onToggleBoat: () => this.toggleBoatMode(),
+      onToggleAnchor: () => this.toggleBoatAnchor(),
+      onTrapAction: () => this.handleTrapAction(),
+      onToggleSquidLamp: () => this.toggleSquidLamp(),
+      onCycleRadio: () => this.cycleRadioStation(),
+      onApplySeasonPreset: (seasonId) => this.applySeasonPreset(seasonId),
+    });
+
+    this.photoMode = new PhotoModeController(this.ui.el, {
+      onEnter: () => {
+        this._prePhotoCamMode = this.getCameraMode();
+        if (this.save.settings.cameraMode !== 'angled') {
+          this.save.settings.cameraMode = 'angled';
+        }
+        if (this.ui.el.photoZoomSlider) {
+          this.ui.el.photoZoomSlider.value = String(this.webgl3d.targetOrbitZoom || 1);
+        }
+        this.sound.playClick();
+        this.ui.showToast('📸 Chế độ Chụp Ảnh 360° — Kéo chuột phải xoay tự do, chọn bộ lọc & bấm Chụp PNG!', 'gold', 3400);
+      },
+      onExit: () => {
+        if (this._prePhotoCamMode && this._prePhotoCamMode !== this.save.settings.cameraMode) {
+          this.save.settings.cameraMode = this._prePhotoCamMode;
+        }
+        this._prePhotoCamMode = null;
+        this.sound.playClick();
+        this.ui.updateHUD(this.save, this.timeWeather);
+      },
+      onResetAngle: () => {
+        this.resetCameraOrbit(false);
+        if (this.ui.el.photoZoomSlider) this.ui.el.photoZoomSlider.value = '1';
+      },
+      onSetZoom: (zoom) => {
+        this.webgl3d.targetOrbitZoom = clamp(Number(zoom) || 1, 0.52, 1.55);
+      },
+      getWatermarkMeta: () => ({
+        zoneName: this.getActiveZone().name,
+        playerName: this.save.settings.playerName || 'Cần Thủ',
+      }),
+      onCaptured: () => {
+        this.sound.playCameraShutter();
+        this.save.stats.photosTaken = (this.save.stats.photosTaken || 0) + 1;
+        this._persistSave();
+        this.ui.showToast('📸 Đã lưu ảnh nghệ thuật PNG về máy!', 'gold', 2800);
+      },
     });
 
     this.input = new InputManager(this.canvas, {
@@ -245,6 +353,12 @@ class FishingGame {
       onToggleSonar: () => this.toggleSonar(),
       onStandRodAction: () => this.handleStandRodAction(),
       onOpenCampfire: () => this.openCampfireTab(),
+      onToggleUnderwaterCam: () => this.toggleUnderwaterCam(),
+      onTogglePhotoMode: () => this.togglePhotoMode(),
+      onToggleBoat: () => this.toggleBoatMode(),
+      onTrapAction: () => this.handleTrapAction(),
+      onToggleSquidLamp: () => this.toggleSquidLamp(),
+      onCycleRadio: () => this.cycleRadioStation(),
     });
 
     this.voice = new VoiceChatManager({
@@ -424,6 +538,29 @@ class FishingGame {
         this.voice.setSession({ online: false, myId: null, roomCode: null, members: [] });
         this.ui.showToast('⚪ Mất kết nối phòng online — tạm chuyển chế độ ngoại tuyến.', 'warn', 2800);
       },
+      onRaidSync: (raid) => {
+        this.localRaidBoss = raid;
+        if (this.fsm.is(GAME_STATES.MULTIPLAYER)) this.ui.renderMultiplayer(this.mp, this.save, this.voice);
+      },
+      onRaidVictory: (msg) => {
+        const coins = Number(msg.rewardCoins) || 0;
+        const xp = Number(msg.rewardXp) || 0;
+        if (coins > 0) {
+          this.save.coins += coins;
+          this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + coins;
+        }
+        if (xp > 0) grantExperience(this.save, xp);
+        this.save.stats.raidWins = (this.save.stats.raidWins || 0) + 1;
+        this.sound.playTreasureFanfare();
+        this._persistSave();
+        this.ui.updateHUD(this.save, this.timeWeather);
+        this.ui.showToast(`🐙 CHIẾN THẮNG RAID BOSS ${msg.bossName || ''}! +${coins} xu, +${xp} XP!`, 'gold', 5200);
+        if (this.fsm.is(GAME_STATES.MULTIPLAYER)) this.ui.renderMultiplayer(this.mp, this.save, this.voice);
+      },
+      onBingoSync: (bingo) => {
+        this.localBingo = bingo;
+        if (this.fsm.is(GAME_STATES.MULTIPLAYER)) this.ui.renderMultiplayer(this.mp, this.save, this.voice);
+      },
     });
 
     this._bindFSMHooks();
@@ -452,6 +589,7 @@ class FishingGame {
       setTimeout(() => this.ui.showToast('🎁 Đã cộng +10.000 xu vào tài khoản của bạn!', 'gold', 4200), 400);
     }
     this.ui.syncState(this.fsm.state, this.fsm.paused, this.save, this.timeWeather, this.mp, this.voice);
+    this.ui.updateV3HUD(this.save, this.physics.boat);
     this.ui.updateVoiceHUD(this.voice.getState());
     this._pushStatusHUD();
     requestAnimationFrame((t) => this._loop(t));
@@ -469,29 +607,34 @@ class FishingGame {
     return this.gear;
   }
 
-  /** Equipped items + zone bonuses + fatigue & durability modifiers. */
+  /** Equipped items + zone bonuses + Tackle Rig + Boat + Pet + Wardrobe + fatigue & durability modifiers. */
   _computeGear() {
     const base = getPlayerGearStats(this.save, this.save.currentZone);
     const m = this.angler.getModifiers();
     const dur = getDurabilityPenalty(this.save);
+    const tackleRig = getTackleRigModifiers(this.save);
+    const boatMetrics = computeBoatOffshoreMetrics(this.physics?.boat);
+    const pet = PET_BY_ID[this.save.activePet] || PETS[0];
+    const hatControlBonus = this.save.wardrobe?.hat === 'hat_cowboy' ? 0.08 : 0;
     return {
       ...base,
       rod: {
         ...base.rod,
-        castRange: Math.min(1, base.rod.castRange * m.castMult),
-        control: base.rod.control * (0.6 + 0.4 * m.perf) * dur.rodMult,
+        castRange: Math.min(1, base.rod.castRange * m.castMult + tackleRig.castBonus + boatMetrics.castBonus),
+        control: base.rod.control * (0.6 + 0.4 * m.perf) * dur.rodMult * (1 + tackleRig.controlBonus + hatControlBonus),
       },
       reel: {
         ...base.reel,
         reelPower: base.reel.reelPower * m.perf,
-        coolRate: base.reel.coolRate * (0.7 + 0.3 * m.perf),
+        coolRate: base.reel.coolRate * (0.7 + 0.3 * m.perf) * (1 + (pet?.tensionCalm || 0)),
       },
       line: {
         ...base.line,
-        strength: base.line.strength * dur.lineMult,
+        strength: base.line.strength * dur.lineMult * (1 + tackleRig.strengthBonus),
       },
       mods: m,
       durability: dur,
+      tackleRig,
     };
   }
 
@@ -879,6 +1022,10 @@ class FishingGame {
 
   handlePauseOrEscape() {
     if (this.fsm.is(GAME_STATES.MENU)) return;
+    if (this.photoMode?.active) {
+      this.photoMode.exit();
+      return;
+    }
     if (this.ui.isHudMenuOpen()) {
       this.sound.playClick();
       this.ui.closeHudMenu();
@@ -928,6 +1075,7 @@ class FishingGame {
   }
 
   canOrbitCamera() {
+    if (this.photoMode?.active) return true;
     return (
       this.getCameraMode() === 'angled' &&
       !this.fsm.isSimulationPaused() &&
@@ -1045,7 +1193,8 @@ class FishingGame {
       this.mp?.sendAquariumSync(this.save.aquarium);
       this.ui.showToast(`🐠 Đã đưa ${catchResult.fish.name} vào Bể cá trưng bày!`, 'gold', 2800);
     } else if (choice === 'release') {
-      const bonusXp = Math.max(5, Math.round(catchResult.valueXp * 0.35));
+      const rigMods = getTackleRigModifiers(this.save);
+      const bonusXp = Math.max(5, Math.round(catchResult.valueXp * 0.35 * (rigMods.releaseXpMult || 1)));
       const lv = grantExperience(this.save, bonusXp);
       this.save.stats.totalReleased = (this.save.stats.totalReleased || 0) + 1;
       if (this.mp?.isOnline()) {
@@ -1055,16 +1204,19 @@ class FishingGame {
       this._checkTitleUnlocks();
       this.sound.playSplash(0.65);
       if (lv.leveledUp) setTimeout(() => this.sound.playLevelUp(), 360);
-      this.ui.showToast(`🌊 Đã thả ${catchResult.fish.name} về hồ (+${bonusXp} XP thưởng sinh thái)!`, 'gold', 2800);
+      const hookTag = rigMods.releaseXpMult > 1 ? ` (×${rigMods.releaseXpMult} ${rigMods.hook.name})` : '';
+      this.ui.showToast(`🌊 Đã thả ${catchResult.fish.name} về hồ (+${bonusXp} XP${hookTag})!`, 'gold', 2800);
     } else {
-      // Sell immediately at live Fish Market rate!
+      // Sell immediately at live Fish Market rate (+12% when wearing Fisher King Crown)!
       const quote = getMarketPrice(catchResult, this.save, timeHours, marketSeed);
-      this.save.coins += quote.price;
-      this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + quote.price;
+      const crownMult = this.save.wardrobe?.hat === 'hat_crown' ? 1.12 : 1.0;
+      const finalPrice = Math.round(quote.price * crownMult);
+      this.save.coins += finalPrice;
+      this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + finalPrice;
       this._checkTitleUnlocks();
       this.sound.playPurchase();
       const trend = quote.pct > 0 ? ` (Chợ tăng +${quote.pct}%)` : '';
-      this.ui.showToast(`🪙 Đã bán ${catchResult.fish.name} nhận +${quote.price} xu${trend}!`, 'gold', 2400);
+      this.ui.showToast(`🪙 Đã bán ${catchResult.fish.name} nhận +${finalPrice} xu${trend}!`, 'gold', 2400);
     }
 
     this.pendingCatchDecision = null;
@@ -1570,6 +1722,8 @@ class FishingGame {
     } else if (presetId === 'night') {
       this.save.settings.headlamp = true;
       this.save.settings.cameraMode = 'first';
+    } else if (presetId === 'blood_moon' || presetId === 'aurora_surge') {
+      this.sound.playTreasureFanfare();
     }
     if (this.mp?.isOnline()) {
       this.mp.sendWorldSet({ timeHours: p.timeHours, weather: p.weather, label: p.label });
@@ -1584,6 +1738,578 @@ class FishingGame {
       'gold',
       3000
     );
+  }
+
+  // =========================================================================
+  // v3.0 Ultra Systems: Boat, Underwater Cam, Photo Mode, Pets, Wardrobe,
+  // 3D Camp, Crab Traps, Night Squid Lamp, 4 Seasons, Tackle Rig,
+  // Mini Aquarium Empire, 8-Lake Story Quests, Raid Boss, Bingo & Radio
+  // =========================================================================
+  applySeasonPreset(seasonId) {
+    const meta = this.timeWeather.setSeason(seasonId, this.save.world);
+    if (!meta) return;
+    this.sound.unlock();
+    this.sound.playClick();
+    this._persistSave();
+    this.ui.updateHUD(this.save, this.timeWeather);
+    if (this.fsm.paused) this.fsm.setPaused(false);
+    this.ui.showToast(`${meta.icon} Đã chuyển sang ${meta.name} — ${meta.desc}`, 'gold', 3400);
+  }
+
+  toggleUnderwaterCam() {
+    if (this.fsm.is(GAME_STATES.MENU)) return;
+    this.save.settings.underwaterCam = !this.save.settings.underwaterCam;
+    this.sound.unlock();
+    this.sound.playClick();
+    this._persistSave();
+    this.ui.syncState(this.fsm.state, this.fsm.paused, this.save, this.timeWeather, this.mp, this.voice);
+    this.ui.updateV3HUD(this.save, this.physics.boat);
+    this.ui.showToast(
+      this.save.settings.underwaterCam
+        ? '📷 Đã bật Camera Dưới Nước (PiP) — soi trực tiếp cá rình & đớp lưỡi câu!'
+        : '📷 Đã tắt Camera Dưới Nước.',
+      'normal',
+      2400
+    );
+  }
+
+  togglePhotoMode() {
+    if (this.fsm.is(GAME_STATES.MENU) || this.fsm.isOverlayOpen()) return;
+    this.sound.unlock();
+    this.photoMode.toggle();
+  }
+
+  toggleBoatMode() {
+    if (this.fsm.is(GAME_STATES.MENU) || this.fsm.paused || this.fsm.isOverlayOpen()) return;
+    this.sound.unlock();
+    const b = this.physics.boat;
+    if (b.active) {
+      b.active = false;
+      b.speed = 0;
+      b.vx = 0;
+      b.vz = 0;
+      b.anchored = true;
+      this.sound.playSplash(0.45);
+      this.gear = this._computeGear();
+      this.ui.updateV3HUD(this.save, b);
+      this.ui.showToast('🪵 Đã cập thuyền về cầu gỗ!', 'normal', 2200);
+      return;
+    }
+    let boatId = this.save.activeBoat;
+    if (!boatId || boatId === 'boat_none' || !(this.save.ownedBoats || []).includes(boatId)) {
+      const firstOwned = (this.save.ownedBoats || []).find((id) => id !== 'boat_none' && BOAT_BY_ID[id]);
+      if (!firstOwned) {
+        this.sound.playClick();
+        this.ui.showToast('🚣 Bạn chưa có thuyền! Mở Trung tâm (H › ⛺ Trại, Thuyền & Pet) để mua Thuyền Gỗ / Kayak / Xuồng Máy!', 'warn', 3800);
+        this.ui.hub.openTab('camp');
+        this.toggleOverlay(GAME_STATES.HUB);
+        return;
+      }
+      boatId = firstOwned;
+      this.save.activeBoat = boatId;
+    }
+    const meta = BOAT_BY_ID[boatId] || BOATS[1];
+    b.active = true;
+    b.boatId = boatId;
+    b.x = 0;
+    b.z = -3.8;
+    b.heading = 0;
+    b.vx = 0;
+    b.vz = 0;
+    b.anchored = false;
+    this.sound.playSplash(0.7);
+    this.gear = this._computeGear();
+    this.ui.updateV3HUD(this.save, b);
+    this.ui.showToast(`${meta.icon} Đã hạ thủy ${meta.name}! Dùng phím mũi tên / WASD lái ra giữa hồ & bấm ⚓ Neo để thả câu!`, 'gold', 3800);
+  }
+
+  toggleBoatAnchor() {
+    const b = this.physics.boat;
+    if (!b.active) return;
+    b.anchored = !b.anchored;
+    this.sound.unlock();
+    this.sound.playSplash(0.5);
+    this.ui.updateV3HUD(this.save, b);
+    this.ui.showToast(
+      b.anchored ? '⚓ Đã thả neo giữ thuyền ổn định giữa hồ!' : '🚤 Đã kéo neo — dùng mũi tên / WASD để lái thuyền!',
+      'gold',
+      2400
+    );
+  }
+
+  handleTrapAction() {
+    if (this.fsm.is(GAME_STATES.MENU) || this.fsm.paused || this.fsm.isOverlayOpen()) return;
+    this.sound.unlock();
+    const zoneId = this.save.currentZone;
+    if (!this.save.traps) this.save.traps = { ownedTypes: ['trap_bamboo'], activeType: 'trap_bamboo', slots: [] };
+    if (!Array.isArray(this.save.traps.slots)) this.save.traps.slots = [];
+
+    // 1) If any trap in current zone is ready, haul ALL ready traps for instant crustacean loot!
+    const readyTraps = this.save.traps.slots.filter((s) => s.zoneId === zoneId && s.readyCatch);
+    if (readyTraps.length > 0) {
+      let totalCoins = 0;
+      const names = [];
+      const hasBbq = (this.save.camp?.activeExtras || []).includes('camp_bbq');
+      for (const tr of readyTraps) {
+        const c = tr.readyCatch;
+        totalCoins += c.coins;
+        names.push(`${c.icon} ${c.name}`);
+        if (c.baitId && c.baitQty) {
+          this.save.baitStock[c.baitId] = (this.save.baitStock[c.baitId] || 0) + c.baitQty;
+        }
+        this.angler.consume({
+          hunger: Math.round((c.hunger || 16) * (hasBbq ? 1.2 : 1) * 0.45),
+          energy: Math.round((c.energy || 12) * 0.4),
+        });
+        this.save.stats.trapsHauled = (this.save.stats.trapsHauled || 0) + 1;
+      }
+      this.save.traps.slots = this.save.traps.slots.filter((s) => !(s.zoneId === zoneId && s.readyCatch));
+      this.save.coins += totalCoins;
+      this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + totalCoins;
+      grantExperience(this.save, readyTraps.length * 45);
+      this.sound.playTreasureFanfare();
+      this._persistSave();
+      this.ui.updateHUD(this.save, this.timeWeather);
+      this.ui.updateV3HUD(this.save, this.physics.boat);
+      this._pushStatusHUD();
+      this.ui.showToast(`🦀 Kéo lồng thu hoạch ${names.join(', ')} (+${totalCoins} xu + mồi tươi VIP)!`, 'gold', 4200);
+      return;
+    }
+
+    // 2) Otherwise deploy a new crab trap near the wooden pier (up to 3 per lake)!
+    const zoneSlots = this.save.traps.slots.filter((s) => s.zoneId === zoneId);
+    if (zoneSlots.length >= 3) {
+      const nextReady = Math.min(...zoneSlots.map((s) => Math.max(0, Math.ceil((s.readyAt - Date.now()) / 1000))));
+      this.ui.showToast(`🦀 Đã thả đủ 3/3 lồng tại hồ này! Còn ~${nextReady}s nữa lồng sẽ đầy.`, 'normal', 2600);
+      return;
+    }
+    const trapType = TRAP_TYPE_BY_ID[this.save.traps.activeType] || TRAP_TYPES[0];
+    const slotIdx = zoneSlots.length;
+    const wx = [0.24, 0.5, 0.76][slotIdx] || 0.5;
+    const wy = 0.86;
+    const worldX = [-3.9, 0.2, 3.9][slotIdx] || 0;
+    const worldZ = 1.05;
+    const now = Date.now();
+    this.save.traps.slots.push({
+      id: `trap_${now}_${slotIdx}`,
+      zoneId,
+      typeId: trapType.id,
+      wx,
+      wy,
+      worldX,
+      worldZ,
+      placedAt: now,
+      readyAt: now + trapType.fillSec * 1000,
+      readyCatch: null,
+    });
+    this.waterSim.disturb(wx, wy, 4.2, 1.35);
+    this.sound.playSplash(0.65);
+    this._persistSave();
+    this.ui.updateV3HUD(this.save, this.physics.boat);
+    this.ui.showToast(`${trapType.icon} Đã thả ${trapType.name} (${zoneSlots.length + 1}/3)! Chờ ${trapType.fillSec}s để kéo thu Tôm/Cua!`, 'gold', 3000);
+  }
+
+  toggleSquidLamp() {
+    if (this.fsm.is(GAME_STATES.MENU)) return;
+    this.save.settings.squidLamp = !this.save.settings.squidLamp;
+    this.sound.unlock();
+    this.sound.playClick();
+    this._persistSave();
+    this.ui.updateV3HUD(this.save, this.physics.boat);
+    this.ui.showToast(
+      this.save.settings.squidLamp
+        ? '🦑 Đã bật Đèn Rọi Mực Đêm! Tia sáng xanh ngọc dụ Mực Ống Phát Quang & Bạch Tuộc vào ban đêm!'
+        : '🦑 Đã tắt Đèn Rọi Mực Đêm.',
+      'gold',
+      3000
+    );
+  }
+
+  cycleRadioStation() {
+    if (this.fsm.is(GAME_STATES.MENU)) return;
+    this.sound.unlock();
+    const cur = this.save.settings.radioStation || 'off';
+    const idx = RADIO_STATIONS.findIndex((r) => r.id === cur);
+    const next = RADIO_STATIONS[(idx + 1) % RADIO_STATIONS.length];
+    this.save.settings.radioStation = next.id;
+    this.sound.setRadioStation(next.id);
+    this.sound.playClick();
+    this._persistSave();
+    this.ui.updateV3HUD(this.save, this.physics.boat);
+    this.ui.showToast(`${next.icon} Radio Bờ Hồ: ${next.name}`, next.id === 'off' ? 'normal' : 'gold', 2600);
+  }
+
+  // --- Camp / Fleet / Pet / Wardrobe / Tackle / Mini Aquarium / Story Hub Handlers ---
+  _refreshV3Hub() {
+    this.gear = this._computeGear();
+    this._persistSave();
+    this.ui.renderHub(this.save, this.timeWeather, this.mp?.world?.marketSeed || 1, this.mp?.bossFirstKills || {});
+    this.ui.updateHUD(this.save, this.timeWeather);
+    this.ui.updateV3HUD(this.save, this.physics.boat);
+  }
+
+  selectOrBuyBoat(boatId) {
+    const boat = BOAT_BY_ID[boatId];
+    if (!boat) return;
+    if (!Array.isArray(this.save.ownedBoats)) this.save.ownedBoats = ['boat_none'];
+    if (!this.save.ownedBoats.includes(boatId)) {
+      if (this.save.coins < boat.price) {
+        this.ui.showToast(`Cần ${boat.price.toLocaleString('vi-VN')} xu để mua ${boat.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= boat.price;
+      this.save.ownedBoats.push(boatId);
+      this.sound.playPurchase();
+      this.ui.showToast(`${boat.icon} Đã mua ${boat.name}! Nhấn phím 6 ngoài hồ để hạ thủy & chèo ra đảo!`, 'gold', 3400);
+    } else {
+      this.sound.playClick();
+      this.ui.showToast(`${boat.icon} Đã chọn ${boat.name}!`, 'gold', 2000);
+    }
+    this.save.activeBoat = boatId;
+    if (boatId === 'boat_none') this.physics.boat.active = false;
+    else this.physics.boat.boatId = boatId;
+    this._refreshV3Hub();
+  }
+
+  selectOrBuyPet(petId) {
+    const pet = PET_BY_ID[petId];
+    if (!pet) return;
+    if (!Array.isArray(this.save.ownedPets)) this.save.ownedPets = ['pet_none'];
+    if (!this.save.ownedPets.includes(petId)) {
+      if (this.save.coins < pet.price) {
+        this.ui.showToast(`Cần ${pet.price.toLocaleString('vi-VN')} xu để nhận nuôi ${pet.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= pet.price;
+      this.save.ownedPets.push(petId);
+      this.sound.playLevelUp();
+      this.sound.playPetCue(petId);
+      this.ui.showToast(`${pet.icon} Đã nhận nuôi ${pet.name}! Bé sẽ ngồi ngay trên cầu gỗ đồng hành cùng bạn!`, 'gold', 3400);
+    } else {
+      this.sound.playPetCue(petId);
+      this.ui.showToast(`${pet.icon} Đã gọi ${pet.name} ra bờ hồ!`, 'gold', 2200);
+    }
+    this.save.activePet = petId;
+    this._refreshV3Hub();
+  }
+
+  feedCompanionPet(petId) {
+    const pet = PET_BY_ID[petId];
+    if (!pet || petId === 'pet_none') return;
+    if (!this.save.petBonds || typeof this.save.petBonds !== 'object') this.save.petBonds = {};
+    let fedLabel = '';
+    if (Array.isArray(this.save.keepnet) && this.save.keepnet.length > 0) {
+      let minIdx = 0;
+      for (let i = 1; i < this.save.keepnet.length; i++) {
+        if ((this.save.keepnet[i].valueCoins || 0) < (this.save.keepnet[minIdx].valueCoins || 0)) minIdx = i;
+      }
+      const [fed] = this.save.keepnet.splice(minIdx, 1);
+      fedLabel = `cá ${fed.name}`;
+    } else {
+      if (this.save.coins < 40) {
+        this.ui.showToast('Cần 1 con cá trong rọng hoặc 40 xu mua cá khô cho thú cưng!', 'warn', 2600);
+        return;
+      }
+      this.save.coins -= 40;
+      fedLabel = 'cá khô đặc biệt (−40 xu)';
+    }
+    const nextLv = Math.min(20, (this.save.petBonds[petId] || 1) + 1);
+    this.save.petBonds[petId] = nextLv;
+    this.sound.playPetCue(petId);
+    this.physics.petCue = { text: `${pet.icon} Ngon quá! ❤️ Lv.${nextLv}`, timer: 3.2, alertLevel: 0.7 };
+    this._refreshV3Hub();
+    this.ui.showToast(`${pet.icon} Đã cho ${pet.name} ăn ${fedLabel} → Thân thiết Cấp ${nextLv}!`, 'gold', 3000);
+  }
+
+  selectOrBuyWardrobe(cat, itemId) {
+    const list = WARDROBE[cat];
+    const item = list?.find((x) => x.id === itemId);
+    if (!item) return;
+    if (!this.save.ownedWardrobe) this.save.ownedWardrobe = { hat: ['hat_default'], jacket: ['jacket_default'], glasses: ['glasses_none'], backpack: ['pack_none'] };
+    if (!Array.isArray(this.save.ownedWardrobe[cat])) this.save.ownedWardrobe[cat] = [];
+    if (!this.save.ownedWardrobe[cat].includes(itemId)) {
+      if (this.save.coins < item.price) {
+        this.ui.showToast(`Cần ${item.price.toLocaleString('vi-VN')} xu để mua ${item.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= item.price;
+      this.save.ownedWardrobe[cat].push(itemId);
+      this.sound.playPurchase();
+    } else {
+      this.sound.playClick();
+    }
+    if (!this.save.wardrobe) this.save.wardrobe = {};
+    this.save.wardrobe[cat] = itemId;
+    this._refreshV3Hub();
+    this.ui.showToast(`${item.icon} Đã mặc ${item.name} lên nhân vật 3D!`, 'gold', 2400);
+  }
+
+  selectOrBuyCampTent(tentId) {
+    const tent = CAMP_TENT_BY_ID[tentId];
+    if (!tent) return;
+    if (!this.save.camp) this.save.camp = { ownedTents: ['tent_classic'], activeTent: 'tent_classic', ownedExtras: [], activeExtras: [] };
+    if (!this.save.camp.ownedTents.includes(tentId)) {
+      if (this.save.coins < tent.price) {
+        this.ui.showToast(`Cần ${tent.price.toLocaleString('vi-VN')} xu để nâng cấp ${tent.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= tent.price;
+      this.save.camp.ownedTents.push(tentId);
+      this.sound.playLevelUp();
+    } else {
+      this.sound.playClick();
+    }
+    this.save.camp.activeTent = tentId;
+    this._refreshV3Hub();
+    this.ui.showToast(`${tent.icon} Đã dựng ${tent.name} 3D trên cầu gỗ!`, 'gold', 2800);
+  }
+
+  toggleOrBuyCampExtra(extraId) {
+    const ex = CAMP_EXTRA_BY_ID[extraId];
+    if (!ex) return;
+    if (!this.save.camp) this.save.camp = { ownedTents: ['tent_classic'], activeTent: 'tent_classic', ownedExtras: [], activeExtras: [] };
+    if (!Array.isArray(this.save.camp.ownedExtras)) this.save.camp.ownedExtras = [];
+    if (!Array.isArray(this.save.camp.activeExtras)) this.save.camp.activeExtras = [];
+    if (!this.save.camp.ownedExtras.includes(extraId)) {
+      if (this.save.coins < ex.price) {
+        this.ui.showToast(`Cần ${ex.price.toLocaleString('vi-VN')} xu để mua ${ex.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= ex.price;
+      this.save.camp.ownedExtras.push(extraId);
+      this.save.camp.activeExtras.push(extraId);
+      this.sound.playPurchase();
+      this.ui.showToast(`${ex.icon} Đã lắp đặt ${ex.name} 3D tại bãi trại!`, 'gold', 2800);
+    } else {
+      const idx = this.save.camp.activeExtras.indexOf(extraId);
+      if (idx >= 0) this.save.camp.activeExtras.splice(idx, 1);
+      else this.save.camp.activeExtras.push(extraId);
+      this.sound.playClick();
+    }
+    this._refreshV3Hub();
+  }
+
+  selectOrBuyTackle(cat, itemId) {
+    const map = cat === 'hook' ? HOOK_BY_ID : cat === 'sinker' ? SINKER_BY_ID : LEADER_BY_ID;
+    const item = map[itemId];
+    if (!item) return;
+    if (!this.save.ownedTackle) this.save.ownedTackle = { hook: ['hook_standard'], sinker: ['sinker_mid'], leader: ['leader_nylon'] };
+    if (!Array.isArray(this.save.ownedTackle[cat])) this.save.ownedTackle[cat] = [];
+    if (!this.save.ownedTackle[cat].includes(itemId)) {
+      if (this.save.coins < item.price) {
+        this.ui.showToast(`Cần ${item.price.toLocaleString('vi-VN')} xu để mua ${item.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= item.price;
+      this.save.ownedTackle[cat].push(itemId);
+      this.sound.playPurchase();
+    } else {
+      this.sound.playClick();
+    }
+    if (!this.save.tackleRig) this.save.tackleRig = { hook: 'hook_standard', sinker: 'sinker_mid', leader: 'leader_nylon' };
+    this.save.tackleRig[cat] = itemId;
+    this._refreshV3Hub();
+    this.ui.showToast(`${item.icon} Đã lắp ${item.name} vào giàn câu!`, 'gold', 2400);
+  }
+
+  selectOrBuyTrap(trapId) {
+    const trap = TRAP_TYPE_BY_ID[trapId];
+    if (!trap) return;
+    if (!this.save.traps) this.save.traps = { ownedTypes: ['trap_bamboo'], activeType: 'trap_bamboo', slots: [] };
+    if (!this.save.traps.ownedTypes.includes(trapId)) {
+      if (this.save.coins < trap.price) {
+        this.ui.showToast(`Cần ${trap.price.toLocaleString('vi-VN')} xu để mua ${trap.name}!`, 'warn', 2600);
+        return;
+      }
+      this.save.coins -= trap.price;
+      this.save.traps.ownedTypes.push(trapId);
+      this.sound.playPurchase();
+    } else {
+      this.sound.playClick();
+    }
+    this.save.traps.activeType = trapId;
+    this._refreshV3Hub();
+    this.ui.showToast(`${trap.icon} Đã chọn ${trap.name} — nhấn phím 7 ngoài hồ để thả lồng!`, 'gold', 2600);
+  }
+
+  selectAquariumTank(tankId) {
+    const ma = ensureMiniAquarium(this.save);
+    if (!ma.unlockedTanks.includes(tankId) || !TANK_THEME_BY_ID[tankId]) return;
+    ma.activeTank = tankId;
+    this.sound.playClick();
+    this._refreshV3Hub();
+  }
+
+  unlockAquariumTank(tankId) {
+    const theme = TANK_THEME_BY_ID[tankId];
+    const ma = ensureMiniAquarium(this.save);
+    if (!theme || ma.unlockedTanks.includes(tankId)) return;
+    if (this.save.coins < theme.price) {
+      this.ui.showToast(`Cần ${theme.price.toLocaleString('vi-VN')} xu để mở ${theme.name}!`, 'warn', 2600);
+      return;
+    }
+    this.save.coins -= theme.price;
+    ma.unlockedTanks.push(tankId);
+    ma.activeTank = tankId;
+    this.sound.playLevelUp();
+    this._refreshV3Hub();
+    this.ui.showToast(`${theme.icon} Đã mở khóa ${theme.name} (+8 chỗ trưng bày, tiền vé ×${theme.incomeMult})!`, 'gold', 3400);
+  }
+
+  buyAquariumDecor(tankId, decorId) {
+    const decor = TANK_DECOR_BY_ID[decorId];
+    const ma = ensureMiniAquarium(this.save);
+    if (!decor || !ma.decors[tankId]) return;
+    if (ma.decors[tankId].includes(decorId)) return;
+    if (this.save.coins < decor.price) {
+      this.ui.showToast(`Cần ${decor.price.toLocaleString('vi-VN')} xu để mua ${decor.name}!`, 'warn', 2400);
+      return;
+    }
+    this.save.coins -= decor.price;
+    ma.decors[tankId].push(decorId);
+    this.sound.playPurchase();
+    this._refreshV3Hub();
+    this.ui.showToast(`${decor.icon} Đã trang trí ${decor.name} (+${decor.beauty}% giá vé tham quan)!`, 'gold', 2800);
+  }
+
+  feedActiveAquarium(tankId) {
+    const res = feedMiniAquarium(this.save, tankId);
+    if (!res.ok) {
+      this.ui.showToast(res.reason, 'warn', 2600);
+      return;
+    }
+    this.sound.playSplash(0.5);
+    this._refreshV3Hub();
+    this.ui.showToast(`🍤 Đã rắc thức ăn thủy cung (−${res.cost} xu): ${res.grown} con cá lớn thêm & tăng giá trị!`, 'gold', 3000);
+  }
+
+  claimAquariumTicketIncome() {
+    const info = accrueAquariumIncome(this.save);
+    const ma = ensureMiniAquarium(this.save);
+    if (info.stored <= 0) {
+      this.ui.showToast('🎟 Chưa có tiền vé tích lũy — thả thêm cá & trang trí bể để thu xu mỗi phút!', 'normal', 2800);
+      return;
+    }
+    this.save.coins += info.stored;
+    this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + info.stored;
+    ma.storedIncome = 0;
+    ma.lastIncomeAt = Date.now();
+    this.sound.playPurchase();
+    this._refreshV3Hub();
+    this.ui.showToast(`🎟 Đã thu +${info.stored.toLocaleString('vi-VN')} xu tiền vé tham quan Thủy Cung Mini!`, 'gold', 3200);
+  }
+
+  claimStoryStage(zoneId) {
+    const res = claimStoryStageReward(this.save, zoneId);
+    if (!res.ok) return;
+    const lv = grantExperience(this.save, res.stage.rewardXp);
+    this.sound.playTreasureFanfare();
+    this._checkTitleUnlocks();
+    this._checkAchievements();
+    this._refreshV3Hub();
+    const shardMsg = res.stage.bonusShard ? ' +1 🧩 Mảnh Cổ Vật' : '';
+    const doneMsg = res.chapterFinished ? ' 🏆 HOÀN THÀNH CHƯƠNG!' : '';
+    this.ui.showToast(
+      `📖 ${res.chapter.npcName} trao thưởng: +${res.stage.rewardCoins} xu, +${res.stage.rewardXp} XP${shardMsg}!${lv.leveledUp ? ` 🎉 Cấp ${lv.newLevel}!` : ''}${doneMsg}`,
+      'gold',
+      4400
+    );
+  }
+
+  getActiveRaidBoss() {
+    const r = this.mp?.isOnline() && this.mp.raidBoss ? this.mp.raidBoss : this.localRaidBoss;
+    if (r && !r.defeated && Date.now() < r.endsAt) return r;
+    return null;
+  }
+
+  getActiveBingo() {
+    return this.mp?.isOnline() && this.mp.bingo ? this.mp.bingo : this.localBingo;
+  }
+
+  startRaidBoss() {
+    this.sound.unlock();
+    this.sound.playBossAlert();
+    const raid = createRaidBossEvent(this.save.currentZone, 240);
+    if (this.mp?.isOnline()) {
+      this.mp.sendRaidStart(raid);
+    } else {
+      this.localRaidBoss = raid;
+      this.mp.raidBoss = raid;
+      this.ui.showToast(`${raid.icon} RAID BOSS ${raid.name} đã xuất hiện tại ${raid.zoneName}! Quăng vào vùng xoáy giữa hồ!`, 'gold', 4500);
+      if (this.fsm.is(GAME_STATES.MULTIPLAYER)) this.ui.renderMultiplayer(this.mp, this.save, this.voice);
+    }
+  }
+
+  startBingoGame() {
+    this.sound.unlock();
+    this.sound.playClick();
+    const bingo = createBingoGame(this.save.currentZone);
+    if (this.mp?.isOnline()) {
+      this.mp.sendBingoStart(bingo);
+    } else {
+      this.localBingo = bingo;
+      this.mp.bingo = bingo;
+      this.ui.showToast(`🎲 Đã mở Bảng Bingo Cá 3×3 tại ${bingo.zoneName}! Câu đủ 1 hàng để nhận +${bingo.rewardCoins} xu!`, 'gold', 3600);
+      if (this.fsm.is(GAME_STATES.MULTIPLAYER)) this.ui.renderMultiplayer(this.mp, this.save, this.voice);
+    }
+  }
+
+  _tickCrabTraps(now) {
+    const slots = this.save.traps?.slots;
+    if (!Array.isArray(slots) || slots.length === 0) return;
+    let newlyReady = 0;
+    for (const tr of slots) {
+      if (!tr.readyCatch && now >= tr.readyAt) {
+        tr.readyCatch = rollTrapCatch(tr.typeId);
+        newlyReady += 1;
+      }
+    }
+    if (newlyReady > 0) {
+      this.sound.playRodBell();
+      this._persistSave();
+      this.ui.updateV3HUD(this.save, this.physics.boat);
+      this.ui.showToast('🦀 Lồng bắt tôm cua đã đầy! Nhấn phím 7 (hoặc nút Kéo Lồng) để thu hoạch!', 'gold', 3800);
+    }
+  }
+
+  _tickCompanionPet(dt, zone) {
+    if (this.physics.petCue.timer > 0) {
+      this.physics.petCue.timer = Math.max(0, this.physics.petCue.timer - dt);
+      if (this.physics.petCue.timer <= 0) this.physics.petCue.alertLevel = 0;
+    }
+    const pet = PET_BY_ID[this.save.activePet];
+    if (!pet || pet.id === 'pet_none' || !pet.forageSec) return;
+    this.petForageTimer -= dt;
+    if (this.petForageTimer > 0) return;
+
+    const bondLv = this.save.petBonds?.[pet.id] || 1;
+    this.petForageTimer = Math.max(28, pet.forageSec * (1 - Math.min(0.32, (bondLv - 1) * 0.025)));
+    this.sound.playPetCue(pet.id);
+    if (pet.forageType === 'treasure') {
+      if (Math.random() < 0.22 && (this.save.relicShards || 0) < 5) {
+        this.save.relicShards = (this.save.relicShards || 0) + 1;
+        this.physics.petCue = { text: `${pet.icon} Vớt được Mảnh Cổ Vật! 🧩`, timer: 4.0, alertLevel: 0.9 };
+        this.ui.showToast(`${pet.icon} ${pet.name} vừa lặn vớt tặng bạn +1 🧩 Mảnh Cổ Vật (${this.save.relicShards}/5)!`, 'gold', 4200);
+      } else {
+        const bonus = Math.round((70 + bondLv * 18) * (zone?.rarityBoost || 1));
+        this.save.coins += bonus;
+        this.save.baitStock.bait_shrimp = (this.save.baitStock.bait_shrimp || 0) + 2;
+        this.physics.petCue = { text: `${pet.icon} +${bonus} xu & Tôm tươi!`, timer: 3.6, alertLevel: 0.7 };
+        this.ui.showToast(`${pet.icon} ${pet.name} vừa lặn vớt tặng +${bonus} xu & 2 × Tôm tươi!`, 'gold', 3400);
+      }
+    } else if (pet.forageType === 'fish') {
+      const bonus = Math.round(55 + bondLv * 14);
+      this.save.coins += bonus;
+      this.physics.petCue = { text: `${pet.icon} Vồ cá con +${bonus} xu!`, timer: 3.6, alertLevel: 0.7 };
+      this.ui.showToast(`${pet.icon} ${pet.name} vừa vồ cá nhỏ bên bờ tặng bạn +${bonus} xu!`, 'gold', 3200);
+    } else {
+      const bonus = Math.round(65 + bondLv * 16);
+      this.save.coins += bonus;
+      this.physics.petCue = { text: `${pet.icon} Nhặt được +${bonus} xu!`, timer: 3.6, alertLevel: 0.7 };
+      this.ui.showToast(`${pet.icon} ${pet.name} vừa đào được túi xu ven hồ (+${bonus} xu)!`, 'gold', 3200);
+    }
+    this._persistSave();
+    this.ui.updateHUD(this.save, this.timeWeather);
   }
 
   setHeadlamp(flag, autoSwitchToFirstPerson = false) {
@@ -1687,13 +2413,18 @@ class FishingGame {
     this.timeWeather = new TimeWeatherSystem(this.save.world);
     this.sound.setMuted(this.save.settings.muted);
     this.sound.setVolume(this.save.settings.volume);
+    this.sound.setRadioStation(this.save.settings.radioStation || 'off');
     ensureDailyQuests(this.save);
+    ensureMiniAquarium(this.save);
+    ensureStoryProgress(this.save);
     syncUnlockedTitles(this.save);
     this._validateEquip();
+    this.physics.boat.active = false;
     this.gear = this._computeGear();
     this._applyActiveZone(false);
     this.sound.playLevelUp();
     this.ui.syncState(this.fsm.state, this.fsm.paused, this.save, this.timeWeather, this.mp, this.voice);
+    this.ui.updateV3HUD(this.save, this.physics.boat);
     this._pushStatusHUD();
     this.ui.showToast(toastMsg, 'gold', 3400);
   }
@@ -1953,6 +2684,7 @@ class FishingGame {
   _moveToZone(zoneId, toast = true) {
     this.save.currentZone = zoneId;
     this.activeBiteCatch = null;
+    this.physics.boat.active = false;
     this.physics.resetToIdle();
     this._applyActiveZone(toast);
     this._persistSave();
@@ -1961,6 +2693,7 @@ class FishingGame {
       this.fsm.transition(GAME_STATES.IDLE);
     } else {
       this.ui.updateHUD(this.save, this.timeWeather);
+      this.ui.updateV3HUD(this.save, this.physics.boat);
       this._pushStatusHUD();
     }
   }
@@ -2042,8 +2775,12 @@ class FishingGame {
     this.timeWeather = new TimeWeatherSystem(this.save.world);
     this.sound.setMuted(this.save.settings.muted);
     this.sound.setVolume(this.save.settings.volume);
+    this.sound.setRadioStation('off');
     this.fsm.setPaused(false);
+    this.physics.boat.active = false;
     this.physics.resetToIdle();
+    ensureMiniAquarium(this.save);
+    ensureStoryProgress(this.save);
     this._validateEquip();
     this._applyActiveZone(false);
     this.fsm.transition(GAME_STATES.MENU, { force: true });
@@ -2194,6 +2931,25 @@ class FishingGame {
       daylight: atmosphere.daylight,
       paused: this.fsm.paused,
     });
+    this.sound.updateRadio(dt, this.fsm.paused);
+
+    // Artistic 360° Photo Mode: freeze simulation cleanly while keeping 360° orbit/pitch/zoom interactive!
+    if (this.photoMode?.active) {
+      const spotMods = this.getSpotMods();
+      this.webgl3d.updateCamera(dt, {
+        aimWx: this.physics.aim.wx,
+        anglerWx: this.physics.anglerPos.wx,
+        anglerDepth: this.physics.anglerPos.depth,
+        spotOffsetX: spotMods.scenicOffsetX,
+        walkPhase: this.physics.anglerPos.walkPhase,
+        moving: false,
+        cameraMode: 'angled',
+        isSurging: false,
+        tension: 0,
+        paused: true,
+      });
+      return;
+    }
 
     this.mp.stepPeers(dt);
     if (this.mp.isOnline() && !inMenu) {
@@ -2216,11 +2972,22 @@ class FishingGame {
     }
 
     if (simActive) {
-      // Arrow keys (and WASD) move the angler character along the shore/dock
+      // Arrow keys (and WASD) drive the 3D Boat out on the lake OR walk along the dock/shore!
       if (!inMenu && !this.fsm.is(GAME_STATES.CATCH)) {
         const mv = this.input.getMoveVector();
-        const moveMult = this.fsm.is(GAME_STATES.REELING) ? 0.65 : 1.0;
-        this.physics.moveAngler(dt, mv.dx, mv.dy, moveMult);
+        if (this.physics.boat.active) {
+          this.physics.moveBoat(dt, mv.dx, mv.dy, {
+            boatId: this.save.activeBoat || 'boat_wooden',
+            hatCaptain: this.save.wardrobe?.hat === 'hat_captain',
+            waterSim: this.waterSim,
+          });
+          this.physics.moveAngler(dt, 0, 0, 1.0);
+        } else {
+          const moveMult = this.fsm.is(GAME_STATES.REELING) ? 0.65 : 1.0;
+          this.physics.moveAngler(dt, mv.dx, mv.dy, moveMult);
+        }
+        this._tickCrabTraps(Date.now());
+        this._tickCompanionPet(dt, zone);
       } else {
         this.physics.moveAngler(dt, 0, 0, 1.0);
       }
@@ -2277,6 +3044,18 @@ class FishingGame {
           timePeriod: this.timeWeather.getPeriod(),
         });
       }
+      if (!inMenu && !OVERLAY_STATES.has(this.fsm.state) && this.save.settings.underwaterCam) {
+        this.underwaterCam.render(this.ui.el.underwaterCamCanvas, this.ui.el.underwaterCamStatus, {
+          dt,
+          state: this.fsm.state,
+          zone,
+          atmosphere,
+          physics: this.physics,
+          gearStats: this.gear,
+          tackleRig: this.gear.tackleRig || getTackleRigModifiers(this.save),
+          squidLampOn: Boolean(this.save.settings.squidLamp),
+        });
+      }
       this.anglerRenderer.update(dt, {
         state: this.fsm.state,
         physics: this.physics,
@@ -2290,19 +3069,23 @@ class FishingGame {
 
     const inCatch = this.fsm.is(GAME_STATES.CATCH);
     if (simActive && !inMenu && !inCatch) {
-      // Angler needs (slowed by Skill Tree Endurance branch!)
+      // Angler needs (slowed by Skill Tree Endurance + Straw Hat + Camp Lounger + Tent tier!)
       const inFight = this.fsm.is(GAME_STATES.REELING);
       const sk = getSkillBonuses(this.save);
+      const sunHatMult = this.save.wardrobe?.hat === 'hat_straw_pro' && atmosphere.daylight > 0.7 ? 0.85 : 1.0;
+      const loungerMult = (this.save.camp?.activeExtras || []).includes('camp_lounger') && atmosphere.daylight > 0.7 ? 0.75 : 1.0;
+      const tentMeta = CAMP_TENT_BY_ID[this.save.camp?.activeTent] || CAMP_TENTS[0];
+      const tentRegenMult = tentMeta.energyRegenMult || 1.0;
       const events = this.angler.update(dt, {
         reeling: inFight && actionHeld,
         surging: inFight && this.physics.fight.isSurging,
         charging: this.fsm.is(GAME_STATES.CHARGING),
         waiting: this.fsm.is(GAME_STATES.WAITING),
-        inShade: (this.anglerRenderer?.sitBlend ?? 0) > 0.5,
+        inShade: (this.anglerRenderer?.sitBlend ?? 0) > 0.5 || tentRegenMult > 1.2,
         daylight: atmosphere.daylight,
         weatherId: this.timeWeather.weather,
         zoneId: zone.id,
-        needDrainMult: sk.needDrainMult,
+        needDrainMult: sk.needDrainMult * sunHatMult * loungerMult / Math.sqrt(tentRegenMult),
       });
       for (const e of events) this.ui.showToast(e.msg, e.variant, 3600);
 
@@ -2350,6 +3133,8 @@ class FishingGame {
 
       case GAME_STATES.WAITING: {
         const sk = getSkillBonuses(this.save);
+        const tackleRig = gearStats.tackleRig || getTackleRigModifiers(this.save);
+        const activePet = PET_BY_ID[this.save.activePet] || PETS[0];
         const res = this.physics.updateWaiting(dt, {
           zone,
           gearStats,
@@ -2362,8 +3147,14 @@ class FishingGame {
           rigMode: this.save.rigMode || 'mid',
           skillBonuses: sk,
           worldEvent: this.getActiveWorldEvent(),
+          seasonId: this.timeWeather.season || 'spring',
+          cosmicEvent: this.timeWeather.cosmicEvent || 'none',
+          tackleRig,
+          squidLampOn: Boolean(this.save.settings.squidLamp),
+          pet: activePet,
           events: {
             onNibble: () => this.sound.playNibble(),
+            onPetAlert: (pet) => this.sound.playPetCue(pet.id),
           },
         });
         if (res.action === 'retrieve') {
@@ -2381,6 +3172,9 @@ class FishingGame {
         } else if (res.action === 'bite') {
           this.activeBiteCatch = res.catchResult;
           this.physics.enterBite(res.catchResult, gearStats, this.save.streaks, this.waterSim, sk);
+          if (tackleRig.hookWindowBonus > 0 && this.physics.bite) {
+            this.physics.bite.window += tackleRig.hookWindowBonus;
+          }
           this.sound.playBite();
           this.fsm.transition(GAME_STATES.BITE);
         }
@@ -2419,6 +3213,7 @@ class FishingGame {
             onBreachSplash: () => this.sound.playBreachSplash(),
           },
         });
+        this.physics.applyFishBoatDrag(dt);
 
         const scoopInfo = this.physics.getNetScoopInfo(gearStats);
         this.ui.updateContextHint(
@@ -2465,7 +3260,9 @@ class FishingGame {
     if (this.hudRefreshAccum >= 0.25) {
       this.hudRefreshAccum = 0;
       const overlayNow = inMenu || OVERLAY_STATES.has(this.fsm.state);
+      accrueAquariumIncome(this.save);
       this.ui.updateHUD(this.save, this.timeWeather);
+      this.ui.updateV3HUD(this.save, this.physics.boat);
       this.ui.updateTournamentBanner(this.mp?.tournament, overlayNow);
       this.ui.updateEventBanner(this.getActiveWorldEvent(), overlayNow, Boolean(this.mp?.tournament));
       this.ui.updateStandRodButton(this.physics.standRod, this.gear.hasRodStand);
@@ -2600,6 +3397,62 @@ class FishingGame {
         rarity: fish.rarity,
         period: this.timeWeather.getPeriod(),
       });
+
+      // Advance 8-Lake Story Quests ("Lão Ngư 8 Miền")
+      const storyHit = advanceStoryOnCatch(this.save, this.save.currentZone, catchResult);
+      if (storyHit?.readyToClaim) {
+        this.ui.showToast(`📖 Hoàn thành nhiệm vụ của ${storyHit.chapter.npcName}! Mở Trung tâm (H › 📖 Cốt Truyện) để nhận thưởng!`, 'gold', 4200);
+      }
+
+      // Deal damage to active Raid Boss (×2 damage when hooked inside the giant mid-lake whirlpool vortex!)
+      const activeRaid = this.getActiveRaidBoss();
+      if (activeRaid && activeRaid.zoneId === this.save.currentZone && !activeRaid.defeated) {
+        const bx = this.physics.bobber?.wx ?? 0.5;
+        const by = this.physics.bobber?.wy ?? 0.5;
+        const distV = Math.hypot(bx - activeRaid.vortex.wx, by - activeRaid.vortex.wy);
+        const inVortex = distV <= (activeRaid.vortex.radius || 0.14) * 1.35;
+        const dmg = Math.max(24, Math.round((36 + catchResult.weightKg * 14 + (catchResult.variant ? 45 : 0)) * (inVortex ? 2.0 : 1.0)));
+        if (this.mp?.isOnline()) {
+          this.mp.sendRaidDamage(dmg);
+          this.ui.showToast(`⚔️ Gây ${dmg} sát thương lên ${activeRaid.icon} ${activeRaid.name}${inVortex ? ' (CHÍ MẠNG XOÁY NƯỚC ×2!)' : ''}!`, 'gold', 3200);
+        } else {
+          const pName = this.save.settings.playerName || 'Cần Thủ';
+          activeRaid.hp = Math.max(0, activeRaid.hp - dmg);
+          activeRaid.contributors[pName] = (activeRaid.contributors[pName] || 0) + dmg;
+          this.mp.raidBoss = activeRaid;
+          if (activeRaid.hp <= 0) {
+            activeRaid.defeated = true;
+            this.save.coins += activeRaid.rewardCoins;
+            this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + activeRaid.rewardCoins;
+            this.save.stats.raidWins = (this.save.stats.raidWins || 0) + 1;
+            grantExperience(this.save, activeRaid.rewardXp);
+            this.sound.playTreasureFanfare();
+            this.ui.showToast(`🏆 ĐÃ HẠ GỤC RAID BOSS ${activeRaid.icon} ${activeRaid.name}! +${activeRaid.rewardCoins} xu, +${activeRaid.rewardXp} XP!`, 'gold', 5200);
+          } else {
+            this.ui.showToast(`⚔️ Gây ${dmg} ST lên ${activeRaid.name} (còn ${Math.ceil(activeRaid.hp)}/${activeRaid.maxHp} HP)!`, 'gold', 3000);
+          }
+        }
+      }
+
+      // Mark 3×3 Fish Bingo grid!
+      const activeBingo = this.getActiveBingo();
+      if (activeBingo && !activeBingo.won) {
+        const bRes = markBingoCatch(activeBingo, fish.id, this.save.settings.playerName || 'Cần Thủ');
+        if (bRes.matched) {
+          this.mp.bingo = activeBingo;
+          if (this.mp?.isOnline()) this.mp.sendBingoUpdate(activeBingo);
+          if (bRes.won) {
+            this.save.coins += activeBingo.rewardCoins;
+            this.save.stats.totalCoinsEarned = (this.save.stats.totalCoinsEarned || 0) + activeBingo.rewardCoins;
+            this.save.stats.bingoWins = (this.save.stats.bingoWins || 0) + 1;
+            grantExperience(this.save, activeBingo.rewardXp);
+            this.sound.playTreasureFanfare();
+            this.ui.showToast(`🎉 BINGO 3×3! Bạn đã nối đủ 1 hàng cá & thắng +${activeBingo.rewardCoins} xu, +${activeBingo.rewardXp} XP!`, 'gold', 5200);
+          } else {
+            this.ui.showToast(`🎲 Bingo: Đã đánh dấu ô "${bRes.cell.name}"!`, 'gold', 2800);
+          }
+        }
+      }
     }
     this._checkTitleUnlocks();
     this._checkAchievements();
@@ -2673,6 +3526,25 @@ class FishingGame {
   _render() {
     const zone = this.getActiveZone();
     const atmosphere = this.timeWeather.getAtmosphere(zone);
+    const hs = this.physics.hookset;
+    const hooksetArc = hs?.active
+      ? Math.sin(clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) * Math.PI) * (hs.power || 1)
+      : 0;
+    const zoneTraps = (this.save.traps?.slots || []).filter((s) => s.zoneId === zone.id);
+    const v3Scene = {
+      boat: this.physics.boat,
+      petId: this.save.activePet || 'pet_none',
+      petAlert: this.physics.petCue?.timer > 0 ? this.physics.petCue.alertLevel || 0.8 : 0,
+      wardrobe: this.save.wardrobe || {},
+      camp: this.save.camp || {},
+      traps: zoneTraps,
+      radioActive: (this.save.settings?.radioStation || 'off') !== 'off',
+      anglerSeated: (this.anglerRenderer?.sitBlend ?? 0) > 0.5 || Boolean(this.physics.boat?.active),
+      anglerLean: this.physics.rod?.angleOffset || 0,
+      walkPhase: this.physics.anglerPos?.walkPhase || 0,
+      moving: Boolean(this.physics.anglerPos?.moving),
+      hooksetArc,
+    };
     this.renderer.render(this.ctx, {
       state: this.fsm.state,
       zone,
@@ -2688,6 +3560,9 @@ class FishingGame {
       headlampOn: this.save.settings.headlamp !== false,
       worldEvent: this.getActiveWorldEvent(),
       activeRodSkin: this.save.activeRodSkin || 'default',
+      v3Scene,
+      raidBoss: this.getActiveRaidBoss(),
+      squidLampOn: Boolean(this.save.settings.squidLamp),
     });
   }
 }

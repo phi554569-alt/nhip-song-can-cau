@@ -561,16 +561,133 @@ export function drawUnderwaterFishShadow(ctx, x, y, angle, sizeScale, swimPhase,
   ctx.restore();
 }
 
+function _applyVariantPalette(baseColors, variant) {
+  if (!variant || !baseColors) return baseColors;
+  if (variant === 'albino') {
+    return {
+      ...baseColors,
+      primary: '#f1f5f9',
+      secondary: '#cbd5e1',
+      belly: '#ffffff',
+      fin: '#fecdd3',
+      accent: '#fb7185',
+      pattern: 'biolum',
+    };
+  }
+  if (variant === 'golden') {
+    return {
+      ...baseColors,
+      primary: '#f59e0b',
+      secondary: '#b45309',
+      belly: '#fef9c3',
+      fin: '#fde047',
+      accent: '#ffffff',
+      pattern: 'biolum',
+    };
+  }
+  if (variant === 'bloodmoon') {
+    return {
+      ...baseColors,
+      primary: '#2d0c1c',
+      secondary: '#14050d',
+      belly: '#fda4af',
+      fin: '#f43f5e',
+      accent: '#ff1f5a',
+      pattern: 'biolum',
+    };
+  }
+  return baseColors;
+}
+
+function _drawSquid(ctx, s, c, animatePhase = 0) {
+  const wiggle = Math.sin(animatePhase * 1.4) * s * 0.08;
+  ctx.save();
+  // Translucent bioluminescent mantle (torpedo cone pointing right)
+  const g = ctx.createLinearGradient(-s * 0.2, -s * 0.35, s * 0.85, s * 0.35);
+  g.addColorStop(0, c.primary);
+  g.addColorStop(0.65, c.belly);
+  g.addColorStop(1, c.secondary);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.92, 0);
+  ctx.quadraticCurveTo(s * 0.35, -s * 0.44, -s * 0.16, -s * 0.24);
+  ctx.lineTo(-s * 0.16, s * 0.24);
+  ctx.quadraticCurveTo(s * 0.35, s * 0.44, s * 0.92, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Diamond side fins near tail tip
+  ctx.fillStyle = c.fin;
+  ctx.globalAlpha = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.94, 0);
+  ctx.lineTo(s * 0.56, -s * 0.48);
+  ctx.lineTo(s * 0.42, -s * 0.18);
+  ctx.lineTo(s * 0.42, s * 0.18);
+  ctx.lineTo(s * 0.56, s * 0.48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Undulating trailing tentacles (6 arms streaming left)
+  ctx.strokeStyle = c.fin;
+  ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {
+    const ty = i * s * 0.095;
+    const wave = Math.sin(animatePhase * 1.6 + i * 0.9) * s * 0.14;
+    ctx.lineWidth = Math.max(1.5, s * (Math.abs(i) === 2 ? 0.06 : 0.085));
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.14, ty * 0.7);
+    ctx.quadraticCurveTo(-s * 0.52, ty + wave, -s * 0.92, ty * 1.15 - wave * 0.7 + wiggle);
+    ctx.stroke();
+  }
+
+  // Glowing bioluminescent spots along mantle
+  ctx.fillStyle = c.accent;
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.arc(s * (0.08 + i * 0.14), ((i % 2 === 0 ? -1 : 1) * s * 0.12), Math.max(1.2, s * 0.045), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Large glassy cephalopod eye
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(-s * 0.06, -s * 0.04, s * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(-s * 0.04, -s * 0.06, s * 0.055, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(-s * 0.02, -s * 0.08, s * 0.025, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /**
  * Draws the detailed lifelike artwork of a fish centered at (0, 0) on any 2D context.
- * Shared by Catch Card, Journal, Breaching Fish Leap, and Personal Aquarium!
+ * Shared by Catch Card, Journal, Breaching Fish Leap, Underwater Cam, and Personal Aquarium!
  */
-export function drawFishArtwork(ctx, fish, size, animatePhase = 0) {
-  const c = fish.colors;
-  if (fish.isBoss) {
+export function drawFishArtwork(ctx, fish, size, phaseOrOpts = 0) {
+  const animatePhase = typeof phaseOrOpts === 'object' && phaseOrOpts !== null ? phaseOrOpts.swimPhase || 0 : phaseOrOpts || 0;
+  const variant = typeof phaseOrOpts === 'object' && phaseOrOpts !== null ? phaseOrOpts.variant || null : fish?.variant || null;
+  const c = _applyVariantPalette(fish.colors, variant);
+  const drawFishObj = variant ? { ...fish, colors: c } : fish;
+
+  const hasAura = Boolean(fish.isBoss || variant);
+  if (hasAura) {
     ctx.save();
-    ctx.shadowColor = 'rgba(253, 224, 71, 0.55)';
-    ctx.shadowBlur = Math.max(6, size * 0.24);
+    ctx.shadowColor =
+      variant === 'golden'
+        ? 'rgba(251, 191, 36, 0.85)'
+        : variant === 'bloodmoon'
+        ? 'rgba(244, 63, 94, 0.85)'
+        : variant === 'albino'
+        ? 'rgba(226, 244, 255, 0.8)'
+        : 'rgba(253, 224, 71, 0.55)';
+    ctx.shadowBlur = Math.max(7, size * 0.28);
   }
   if (fish.silhouette === 'boot') {
     _drawBoot(ctx, size, c);
@@ -582,14 +699,28 @@ export function drawFishArtwork(ctx, fish, size, animatePhase = 0) {
     _drawTreasureChest(ctx, size, c);
   } else if (fish.silhouette === 'treasure_bottle') {
     _drawTreasureBottle(ctx, size, c);
+  } else if (fish.silhouette === 'squid') {
+    _drawSquid(ctx, size, c, animatePhase);
   } else if (fish.silhouette === 'ray') {
-    _drawRay(ctx, size, c, fish, animatePhase);
+    _drawRay(ctx, size, c, drawFishObj, animatePhase);
   } else if (fish.silhouette === 'eel') {
-    _drawOarfish(ctx, size, c, fish, animatePhase);
+    _drawOarfish(ctx, size, c, drawFishObj, animatePhase);
   } else {
-    _drawRealisticFish(ctx, size, c, fish, animatePhase);
+    _drawRealisticFish(ctx, size, c, drawFishObj, animatePhase);
   }
-  if (fish.isBoss) {
+  if (variant) {
+    // Shimmering mutant star sparkles!
+    ctx.fillStyle = variant === 'bloodmoon' ? '#fda4af' : variant === 'albino' ? '#ffffff' : '#fef08a';
+    for (let i = 0; i < 4; i++) {
+      const a = animatePhase * 0.8 + i * 1.57;
+      const sx = Math.cos(a) * size * 0.65;
+      const sy = Math.sin(a * 1.3) * size * 0.34;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.2, size * 0.042), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (hasAura) {
     ctx.restore();
   }
 }
@@ -598,7 +729,7 @@ export function drawFishArtwork(ctx, fish, size, animatePhase = 0) {
  * Renders a detailed lifelike portrait of a fish (or mystery silhouette) onto a 2D canvas.
  * Used in Catch Modal and Journal cards.
  */
-export function renderFishPortrait(canvas, fish, { undiscovered = false, animatePhase = 0 } = {}) {
+export function renderFishPortrait(canvas, fish, { undiscovered = false, animatePhase = 0, variant = null } = {}) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
@@ -616,7 +747,7 @@ export function renderFishPortrait(canvas, fish, { undiscovered = false, animate
   const maxByW = w * 0.34;
   const maxByH = h * 0.44;
   const s = Math.min(maxByW, maxByH);
-  drawFishArtwork(ctx, fish, s, animatePhase);
+  drawFishArtwork(ctx, fish, s, { swimPhase: animatePhase, variant: undiscovered ? null : variant || fish?.variant || null });
 
   ctx.restore();
 }

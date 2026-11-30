@@ -11,6 +11,7 @@ import {
   WEATHER_META,
   WEATHER_TYPES,
 } from '../config/constants.js?v=21';
+import { COSMIC_EVENTS, SEASONS, SEASON_BY_ID } from './v3Systems.js?v=21';
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -39,6 +40,10 @@ export class TimeWeatherSystem {
     this.hours = typeof worldSave.timeHours === 'number' ? worldSave.timeHours % 24 : 7.75;
     this.weather = WEATHER_META[worldSave.weather] ? worldSave.weather : WEATHER_TYPES.CLEAR;
     this.weatherTimer = typeof worldSave.weatherTimer === 'number' ? worldSave.weatherTimer : 95;
+    this.season = SEASON_BY_ID[worldSave.season] ? worldSave.season : 'spring';
+    this.seasonTimer = typeof worldSave.seasonTimer === 'number' ? worldSave.seasonTimer : 480;
+    this.cosmicEvent = COSMIC_EVENTS[worldSave.cosmicEvent] ? worldSave.cosmicEvent : 'none';
+    this.cosmicTimer = typeof worldSave.cosmicTimer === 'number' ? worldSave.cosmicTimer : 0;
 
     const meta = WEATHER_META[this.weather];
     this.cloudCover = meta.cloudCover;
@@ -46,10 +51,69 @@ export class TimeWeatherSystem {
     this.causticMult = meta.causticMult;
   }
 
+  getSeasonMeta() {
+    return SEASON_BY_ID[this.season] || SEASONS[0];
+  }
+
+  getCosmicMeta() {
+    return COSMIC_EVENTS[this.cosmicEvent] || COSMIC_EVENTS.none;
+  }
+
+  setSeason(seasonId, worldSave) {
+    if (!SEASON_BY_ID[seasonId]) return null;
+    this.season = seasonId;
+    this.seasonTimer = 600;
+    if (worldSave) {
+      worldSave.season = this.season;
+      worldSave.seasonTimer = this.seasonTimer;
+    }
+    return SEASON_BY_ID[seasonId];
+  }
+
+  triggerCosmicEvent(eventId, durationSec = 180, worldSave = null) {
+    if (!COSMIC_EVENTS[eventId]) return null;
+    this.cosmicEvent = eventId;
+    this.cosmicTimer = eventId === 'none' ? 0 : durationSec;
+    if (eventId !== 'none') {
+      // Shift to atmospheric twilight/night so Blood Moon & Aurora shine dramatically!
+      this.hours = eventId === 'blood_moon' ? 22.4 : 23.1;
+      this.weather = WEATHER_TYPES.CLEAR;
+      this.cloudCover = 0.16;
+      this.rainIntensity = 0;
+    }
+    if (worldSave) {
+      worldSave.timeHours = this.hours;
+      worldSave.weather = this.weather;
+      worldSave.cosmicEvent = this.cosmicEvent;
+      worldSave.cosmicTimer = this.cosmicTimer;
+    }
+    return COSMIC_EVENTS[eventId];
+  }
+
   update(dt, worldSave, isOnlineRoom = false) {
     // 24 in-game hours per 43200 real seconds = 1 in-game hour per 1800 real seconds (30 real minutes)
     const hoursPerSec = 24 / DAY_CYCLE_SECONDS;
     this.hours = (this.hours + dt * hoursPerSec) % 24;
+
+    // 4-Season cycle (~8 real minutes per season)
+    this.seasonTimer -= dt;
+    if (this.seasonTimer <= 0) {
+      const idx = SEASONS.findIndex((s) => s.id === this.season);
+      this.season = SEASONS[(idx + 1) % SEASONS.length].id;
+      this.seasonTimer = 480;
+    }
+
+    // Rare Cosmic Event countdown (Blood Moon / Aurora Surge)
+    if (this.cosmicEvent !== 'none') {
+      this.cosmicTimer -= dt;
+      if (this.cosmicTimer <= 0) {
+        this.cosmicEvent = 'none';
+        this.cosmicTimer = 0;
+      }
+    } else if (this.getPeriod() === TIME_PERIODS.NIGHT && Math.random() < dt * 0.0012) {
+      this.cosmicEvent = Math.random() < 0.5 ? 'blood_moon' : 'aurora_surge';
+      this.cosmicTimer = 180;
+    }
 
     if (!isOnlineRoom) {
       this.weatherTimer -= dt;
@@ -70,11 +134,23 @@ export class TimeWeatherSystem {
       worldSave.timeHours = this.hours;
       worldSave.weather = this.weather;
       worldSave.weatherTimer = this.weatherTimer;
+      worldSave.season = this.season;
+      worldSave.seasonTimer = this.seasonTimer;
+      worldSave.cosmicEvent = this.cosmicEvent;
+      worldSave.cosmicTimer = this.cosmicTimer;
     }
   }
 
-  /** Applies an immediate atmosphere preset (Dawn Mist, Clear Day, Heavy Storm Lightning, Night Headlamp). */
+  /** Applies an immediate atmosphere preset (Dawn Mist, Clear Day, Heavy Storm, Night, Blood Moon, Aurora). */
   applyPreset(presetId, worldSave) {
+    if (presetId === 'blood_moon') {
+      const ev = this.triggerCosmicEvent('blood_moon', 210, worldSave);
+      return { timeHours: this.hours, weather: this.weather, cosmicEvent: this.cosmicEvent, label: `🩸 ${ev.name} — Cá Đột Biến ×6.5!` };
+    }
+    if (presetId === 'aurora_surge') {
+      const ev = this.triggerCosmicEvent('aurora_surge', 210, worldSave);
+      return { timeHours: this.hours, weather: this.weather, cosmicEvent: this.cosmicEvent, label: `🌌 ${ev.name} — Cá Bạch Tạng & Hoàng Kim bùng nổ!` };
+    }
     const presets = {
       dawn:  { timeHours: 6.15,  weather: WEATHER_TYPES.CLOUDY, label: '🌅 Bình minh (Sương sớm · Mây nhẹ)' },
       day:   { timeHours: 10.5,  weather: WEATHER_TYPES.CLEAR,  label: '☀️ Ban ngày nắng gắt (Cắn −28%)' },
@@ -83,6 +159,8 @@ export class TimeWeatherSystem {
     };
     const p = presets[presetId];
     if (!p) return null;
+    this.cosmicEvent = 'none';
+    this.cosmicTimer = 0;
     this.hours = p.timeHours;
     this.weather = p.weather;
     this.weatherTimer = 240;
@@ -94,6 +172,8 @@ export class TimeWeatherSystem {
       worldSave.timeHours = this.hours;
       worldSave.weather = this.weather;
       worldSave.weatherTimer = this.weatherTimer;
+      worldSave.cosmicEvent = 'none';
+      worldSave.cosmicTimer = 0;
     }
     return p;
   }
@@ -237,7 +317,23 @@ export class TimeWeatherSystem {
       horRgb = lerpRgb(horRgb, [horLum * 0.86, horLum * 0.9, horLum * 0.95], grayAmt);
     }
 
+    // Subtle 4-Season atmospheric color grading + dramatic Cosmic Event (Blood Moon / Aurora Surge) sky!
+    const seasonMeta = this.getSeasonMeta();
     const daylight = this.getDaylightFactor();
+    if (seasonMeta && daylight > 0.25) {
+      const sAmt = this.season === 'autumn' ? 0.14 : this.season === 'winter' ? 0.18 : 0.08;
+      horRgb = lerpRgb(horRgb, seasonMeta.tintRgb, sAmt * daylight);
+    }
+    const isBloodMoon = this.cosmicEvent === 'blood_moon';
+    const isAurora = this.cosmicEvent === 'aurora_surge';
+    if (isBloodMoon) {
+      topRgb = lerpRgb(topRgb, [56, 10, 22], 0.72);
+      horRgb = lerpRgb(horRgb, [158, 28, 42], 0.78);
+    } else if (isAurora) {
+      topRgb = lerpRgb(topRgb, [10, 32, 64], 0.65);
+      horRgb = lerpRgb(horRgb, [24, 152, 138], 0.56);
+    }
+
     const starAlpha = Math.max(0, (0.36 - daylight) / 0.28) * (1 - this.cloudCover * 0.78);
 
     // Sun position across 05:30 -> 19:00
@@ -247,12 +343,16 @@ export class TimeWeatherSystem {
     // Moon position across 19:00 -> 05:30
     const moonHours = h >= 19.0 ? h - 19.0 : h + 5.0;
     const moonProgress = moonHours / 10.5;
-    const moonVisible = h >= 18.7 || h <= 5.8;
+    const moonVisible = h >= 18.7 || h <= 5.8 || isBloodMoon || isAurora;
 
     const wMeta = WEATHER_META[this.weather] || WEATHER_META.clear;
     return {
       hours: h,
       weatherId: this.weather,
+      season: this.season,
+      seasonMeta,
+      cosmicEvent: this.cosmicEvent,
+      cosmicMeta: this.getCosmicMeta(),
       waveBoost: wMeta.waveBoost || 0,
       skyTop: rgbStr(topRgb),
       skyHorizon: rgbStr(horRgb),

@@ -33,6 +33,29 @@ import {
   syncUnlockedTitles,
 } from '../core/progression.js?v=21';
 import { drawFishArtwork } from '../render/fishRenderer.js?v=21';
+import {
+  BOATS,
+  CAMP_EXTRAS,
+  CAMP_TENTS,
+  HOOKS,
+  LEADERS,
+  MUTANT_VARIANTS,
+  NIGHT_SQUID_SPECIES,
+  PETS,
+  SINKERS,
+  STORY_CHAPTERS,
+  TANK_DECORS,
+  TANK_THEMES,
+  TANK_THEME_BY_ID,
+  TRAP_TYPES,
+  WARDROBE,
+  accrueAquariumIncome,
+  ensureMiniAquarium,
+  ensureStoryProgress,
+  getTackleRigModifiers,
+} from '../core/v3Systems.js?v=21';
+
+const SQUID_BY_ID = Object.fromEntries(NIGHT_SQUID_SPECIES.map((s) => [s.id, s]));
 
 function fmt(n) {
   return Math.round(n).toLocaleString('vi-VN');
@@ -93,12 +116,19 @@ export class HubView {
     const pts = save.skillPoints || 0;
     const bossDone = Object.keys(save.bossKills || {}).length;
 
+    const ma = ensureMiniAquarium(save);
+    const totalAqFish = Object.values(ma.tanks).reduce((s, arr) => s + (arr?.length || 0), 0);
+    const storyDone = Object.values(ensureStoryProgress(save)).filter((s) => s.completed).length;
+
     const tabs = [
       { id: 'market',   label: `🧺 Rọng & Chợ (${(save.keepnet || []).length}/${KEEPNET_MAX})` },
+      { id: 'camp',     label: '⛺ Trại, Thuyền & Pet' },
+      { id: 'tackle',   label: '🪝 Giàn Câu & Lồng' },
+      { id: 'story',    label: `📖 Lão Ngư (${storyDone}/${STORY_CHAPTERS.length})` },
+      { id: 'aquarium', label: `🐠 Thủy Cung (${totalAqFish})` },
       { id: 'craft',    label: '🔥 Bếp & Chế tạo' },
       { id: 'bosses',   label: `👑 Thủy Quái (${bossDone}/${LAKE_BOSSES.length})` },
       { id: 'quests',   label: `📜 Nhiệm vụ${claimableQ > 0 ? ` (${claimableQ}🎁)` : ''}` },
-      { id: 'aquarium', label: `🐠 Bể cá (${(save.aquarium || []).length}/${AQUARIUM_MAX})` },
       { id: 'skills',   label: `🏅 Kỹ năng & Thành tựu${pts > 0 || claimableA ? ' 🎁' : ''}` },
     ];
 
@@ -121,6 +151,9 @@ export class HubView {
     if (this.el.hubCoins) this.el.hubCoins.textContent = fmt(save.coins);
 
     this.el.hubPaneMarket?.classList.toggle('hidden', this.activeTab !== 'market');
+    this.el.hubPaneCamp?.classList.toggle('hidden', this.activeTab !== 'camp');
+    this.el.hubPaneTackle?.classList.toggle('hidden', this.activeTab !== 'tackle');
+    this.el.hubPaneStory?.classList.toggle('hidden', this.activeTab !== 'story');
     this.el.hubPaneCraft?.classList.toggle('hidden', this.activeTab !== 'craft');
     this.el.hubPaneBosses?.classList.toggle('hidden', this.activeTab !== 'bosses');
     this.el.hubPaneQuests?.classList.toggle('hidden', this.activeTab !== 'quests');
@@ -132,6 +165,9 @@ export class HubView {
     }
 
     if (this.activeTab === 'market') this._renderMarket(save, timeHours, marketSeed);
+    else if (this.activeTab === 'camp') this._renderCampFleet(save);
+    else if (this.activeTab === 'tackle') this._renderTackleBuilder(save);
+    else if (this.activeTab === 'story') this._renderStory(save);
     else if (this.activeTab === 'craft') this._renderCraft(save);
     else if (this.activeTab === 'bosses') this._renderBosses(save, bossFirstKills);
     else if (this.activeTab === 'quests') this._renderQuests(save, quests);
@@ -278,12 +314,69 @@ export class HubView {
 
   _renderAquarium(save, timeHours = 8, marketSeed = 1) {
     const isFriend = Boolean(this.viewingFriend);
-    const fishList = isFriend ? this.viewingFriend.fish || [] : save.aquarium || [];
+    const ma = ensureMiniAquarium(save);
+    const activeTankId = isFriend ? 'freshwater' : ma.activeTank || 'freshwater';
+    const theme = TANK_THEME_BY_ID[activeTankId] || TANK_THEMES[0];
+    this._aqTheme = theme;
+    this._aqDecors = isFriend ? ['decor_kelp'] : ma.decors[activeTankId] || ['decor_kelp'];
+    const fishList = isFriend ? this.viewingFriend.fish || [] : ma.tanks[activeTankId] || save.aquarium || [];
+    const inc = isFriend ? { perMin: 0, stored: 0 } : accrueAquariumIncome(save);
 
     if (this.el.hubAqTitle) {
       this.el.hubAqTitle.textContent = isFriend
         ? `🐠 Bể cá trưng bày của ${this.viewingFriend.name} (${fishList.length}/${AQUARIUM_MAX})`
-        : `🐠 Bể cá trưng bày của bạn (${fishList.length}/${AQUARIUM_MAX})`;
+        : `${theme.icon} ${theme.name} (${fishList.length}/${theme.capacity})`;
+    }
+    if (this.el.hubAqIncomeBar) {
+      this.el.hubAqIncomeBar.classList.toggle('hidden', isFriend);
+      this.el.hubAqIncomeBar.textContent = `🎟 Thu nhập vé Thủy Cung Mini: +${fmt(inc.perMin)} xu/phút · Đang chờ nhận: ${fmt(inc.stored)} xu (từ tất cả các bể đã mở!)`;
+    }
+    if (this.el.btnHubAqFeed) {
+      this.el.btnHubAqFeed.classList.toggle('hidden', isFriend);
+      this.el.btnHubAqFeed.onclick = () => this.cb.onFeedAquarium?.(activeTankId);
+    }
+    if (this.el.btnHubAqClaim) {
+      this.el.btnHubAqClaim.classList.toggle('hidden', isFriend);
+      this.el.btnHubAqClaim.textContent = `🎟 Thu vé (+${fmt(inc.stored)} xu)`;
+      this.el.btnHubAqClaim.disabled = inc.stored <= 0;
+      this.el.btnHubAqClaim.onclick = () => this.cb.onClaimAquariumIncome?.();
+    }
+    if (this.el.hubAqTanks) {
+      this.el.hubAqTanks.classList.toggle('hidden', isFriend);
+      this.el.hubAqTanks.innerHTML = '';
+      if (!isFriend) {
+        for (const t of TANK_THEMES) {
+          const unlocked = ma.unlockedTanks.includes(t.id);
+          const cnt = (ma.tanks[t.id] || []).length;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `filter-pill ${activeTankId === t.id ? 'active' : ''}`;
+          b.textContent = unlocked ? `${t.icon} ${t.name} (${cnt}/${t.capacity})` : `🔒 ${t.icon} ${t.name} (${fmt(t.price)} xu)`;
+          b.addEventListener('click', () => {
+            if (unlocked) this.cb.onSelectTank?.(t.id);
+            else this.cb.onUnlockTank?.(t.id);
+          });
+          this.el.hubAqTanks.appendChild(b);
+        }
+      }
+    }
+    if (this.el.hubAqDecors) {
+      this.el.hubAqDecors.classList.toggle('hidden', isFriend);
+      this.el.hubAqDecors.innerHTML = '';
+      if (!isFriend) {
+        const ownedDecors = ma.decors[activeTankId] || [];
+        for (const dec of TANK_DECORS) {
+          const has = ownedDecors.includes(dec.id);
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `small-btn ${has ? '' : 'alt'}`;
+          b.title = `${dec.desc} (+${dec.beauty}% thu nhập vé)`;
+          b.textContent = has ? `✓ ${dec.icon} ${dec.name}` : `${dec.icon} ${dec.name} (${fmt(dec.price)} xu)`;
+          b.disabled = has;
+          if (!has) b.addEventListener('click', () => this.cb.onBuyTankDecor?.(activeTankId, dec.id));
+          this.el.hubAqDecors.appendChild(b);
+        }
+      }
     }
     if (this.el.btnHubAqMine) {
       this.el.btnHubAqMine.classList.toggle('hidden', !isFriend);
@@ -293,10 +386,10 @@ export class HubView {
       };
     }
 
-    // Build size-accurate swimmer entities for live HTML5 Canvas animation (regular species & Named Lake Bosses!)
+    // Build size-accurate swimmer entities for live HTML5 Canvas animation (regular species, Squids, Mutants & Named Bosses!)
     this._aqSwimmers = fishList
       .map((entry, idx) => {
-        const fish = FISH_BY_ID[entry.fishId] || BOSS_BY_ID[entry.fishId];
+        const fish = FISH_BY_ID[entry.fishId] || BOSS_BY_ID[entry.fishId] || SQUID_BY_ID[entry.fishId];
         if (!fish) return null;
         const { artSize, sizeT, cm } = computeAquariumFishScale(entry);
         const dir = idx % 2 === 0 ? 1 : -1;
@@ -392,14 +485,25 @@ export class HubView {
     const w = canvas.width || 740;
     const h = canvas.height || 310;
 
-    // 1) Rich illuminated aquarium water depth gradient
+    // 1) Rich illuminated themed aquarium water depth gradient + LED Aurora strip if equipped!
+    const theme = this._aqTheme || TANK_THEMES[0];
+    const decors = this._aqDecors || ['decor_kelp'];
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#105e82');
-    bg.addColorStop(0.45, '#0a3d5a');
-    bg.addColorStop(0.84, '#07283e');
-    bg.addColorStop(1, '#051c2c');
+    bg.addColorStop(0, theme.bgTop || '#105e82');
+    bg.addColorStop(0.55, theme.bgMid || '#0a3d5a');
+    bg.addColorStop(1, theme.bgBot || '#051c2c');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+
+    if (decors.includes('decor_led')) {
+      const ledG = ctx.createLinearGradient(0, 0, w, h * 0.45);
+      const hueShift = (t * 45) % 360;
+      ledG.addColorStop(0, `hsla(${hueShift}, 90%, 62%, 0.16)`);
+      ledG.addColorStop(0.5, `hsla(${(hueShift + 110) % 360}, 90%, 62%, 0.14)`);
+      ledG.addColorStop(1, `hsla(${(hueShift + 220) % 360}, 90%, 62%, 0.16)`);
+      ctx.fillStyle = ledG;
+      ctx.fillRect(0, 0, w, h * 0.65);
+    }
 
     // 1b) Rippling top water meniscus under LED aquarium bar
     ctx.save();
@@ -497,11 +601,61 @@ export class HubView {
       }
     }
 
-    // Bubbling ceramic air stone on far left
+    // Bubbling ceramic air stone + Purchased Mini Aquarium Decorations!
     ctx.fillStyle = '#64748b';
     ctx.beginPath();
     ctx.roundRect(w * 0.055, sandTop - 3, 24, 9, 4);
     ctx.fill();
+
+    if (decors.includes('decor_coral')) {
+      const coralCols = ['#f43f5e', '#c084fc', '#fb923c'];
+      for (let i = 0; i < 3; i++) {
+        const cx = w * (0.24 + i * 0.18);
+        ctx.strokeStyle = coralCols[i];
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx, sandTop + 2);
+        ctx.lineTo(cx, sandTop - 28);
+        ctx.moveTo(cx, sandTop - 14);
+        ctx.lineTo(cx - 14, sandTop - 30);
+        ctx.moveTo(cx, sandTop - 18);
+        ctx.lineTo(cx + 14, sandTop - 34);
+        ctx.stroke();
+      }
+    }
+    if (decors.includes('decor_volcano')) {
+      const vx = w * 0.84;
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(vx - 30, sandTop + 4);
+      ctx.lineTo(vx - 10, sandTop - 36);
+      ctx.lineTo(vx + 10, sandTop - 36);
+      ctx.lineTo(vx + 30, sandTop + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(vx, sandTop - 36, 9, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (decors.includes('decor_treasure')) {
+      const tx = w * 0.48;
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(tx - 18, sandTop - 22, 36, 22);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(tx - 16, sandTop - 24, 32, 5);
+    }
+    if (decors.includes('decor_castle')) {
+      const cx = w * 0.16;
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(cx - 24, sandTop - 44, 48, 44);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(cx - 28, sandTop - 58, 14, 58);
+      ctx.fillRect(cx + 14, sandTop - 58, 14, 58);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(cx - 7, sandTop - 26, 14, 26);
+    }
 
     // 4) Rising air stone & ambient micro-bubbles
     ctx.strokeStyle = 'rgba(210, 248, 255, 0.54)';
@@ -543,11 +697,13 @@ export class HubView {
       ctx.save();
       ctx.translate(fx, fy);
       ctx.scale(sw.dir, 1);
-      drawFishArtwork(ctx, sw.fish, sw.artSize, sw.phase);
+      drawFishArtwork(ctx, sw.fish, sw.artSize, { swimPhase: sw.phase, variant: sw.entry.variant || null });
       ctx.restore();
 
-      // Compact pill label clearly showing fish name + true length & weight
-      const label = `${sw.entry.name} · ${sw.entry.sizeCm}cm (${sw.entry.weightKg}kg)`;
+      // Compact pill label clearly showing fish name + mutant badge + true length & weight
+      const mTag = sw.entry.variant && MUTANT_VARIANTS[sw.entry.variant] ? `${MUTANT_VARIANTS[sw.entry.variant].icon} ` : '';
+      const growTag = (sw.entry.growthPct || 0) > 0.01 ? ` ↑` : '';
+      const label = `${mTag}${sw.entry.name}${growTag} · ${sw.entry.sizeCm}cm (${sw.entry.weightKg}kg)`;
       ctx.save();
       ctx.font = '700 10px system-ui, sans-serif';
       const tw = ctx.measureText?.(label)?.width || label.length * 5.6;
@@ -710,6 +866,236 @@ export class HubView {
         }
         this.el.hubSkinsGrid.appendChild(card);
       }
+    }
+  }
+
+  /** Hub Tab 7: Boats & Kayaks, Companion Pets, 3D Wardrobe, and 3D Camp Upgrades! */
+  _renderCampFleet(save) {
+    // 1) Boats
+    if (this.el.hubBoatsGrid) {
+      const owned = save.ownedBoats || ['boat_none'];
+      const active = save.activeBoat || 'boat_none';
+      this.el.hubBoatsGrid.innerHTML = '';
+      for (const b of BOATS) {
+        const has = b.price === 0 || owned.includes(b.id);
+        const eq = active === b.id;
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${eq ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${b.icon}</span>
+            <div><strong>${b.name}</strong><small>${b.desc}</small></div>
+          </div>
+          <button type="button" class="small-btn ${eq ? 'alt' : ''}">
+            ${eq ? '✓ Đang chọn' : has ? '⛵ Chọn thuyền này' : `🪙 Mua (${fmt(b.price)} xu)`}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => this.cb.onSelectOrBuyBoat?.(b.id));
+        this.el.hubBoatsGrid.appendChild(card);
+      }
+    }
+
+    // 2) Companion Pets + Feed Pet button
+    if (this.el.hubPetsGrid) {
+      const owned = save.ownedPets || ['pet_none'];
+      const active = save.activePet || 'pet_none';
+      this.el.hubPetsGrid.innerHTML = '';
+      for (const p of PETS) {
+        const has = p.price === 0 || owned.includes(p.id);
+        const eq = active === p.id;
+        const bond = save.petBonds?.[p.id]?.level || 1;
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${eq ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${p.icon}</span>
+            <div><strong>${p.name}${has && p.id !== 'pet_none' ? ` · Thân thiết Lv.${bond}` : ''}</strong><small>${p.desc}</small></div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="small-btn pet-main-btn ${eq ? 'alt' : ''}">
+              ${eq ? '✓ Đang đồng hành' : has ? '🐾 Gọi đi cùng' : `🪙 Nhận nuôi (${fmt(p.price)} xu)`}
+            </button>
+            ${has && p.id !== 'pet_none' ? `<button type="button" class="small-btn alt pet-feed-btn">🐟 Cho ăn cá (Tăng cấp)</button>` : ''}
+          </div>
+        `;
+        card.querySelector('.pet-main-btn').addEventListener('click', () => this.cb.onSelectOrBuyPet?.(p.id));
+        card.querySelector('.pet-feed-btn')?.addEventListener('click', () => this.cb.onFeedPet?.(p.id));
+        this.el.hubPetsGrid.appendChild(card);
+      }
+    }
+
+    // 3) 3D Angler Wardrobe (Hats, Jackets, Glasses, Backpacks)
+    if (this.el.hubWardrobeGrid) {
+      this.el.hubWardrobeGrid.innerHTML = '';
+      const catNames = { hat: 'Mũ', jacket: 'Áo', glasses: 'Kính', backpack: 'Ba lô' };
+      for (const [cat, items] of Object.entries(WARDROBE)) {
+        const owned = save.ownedWardrobe?.[cat] || [items[0].id];
+        const eq = save.wardrobe?.[cat] || items[0].id;
+        for (const it of items) {
+          const has = it.price === 0 || owned.includes(it.id);
+          const isEq = eq === it.id;
+          const card = document.createElement('div');
+          card.className = `hub-skill-card ${isEq ? 'is-active' : ''}`;
+          card.innerHTML = `
+            <div class="hub-skill-head">
+              <span class="hub-skill-ico">${it.icon}</span>
+              <div><strong>[${catNames[cat]}] ${it.name}</strong><small>${it.bonus || 'Hiển thị trực tiếp trên nhân vật 3D'}</small></div>
+            </div>
+            <button type="button" class="small-btn ${isEq ? 'alt' : ''}">
+              ${isEq ? '✓ Đang mặc' : has ? 'Mặc ngay' : `🪙 Mua (${fmt(it.price)} xu)`}
+            </button>
+          `;
+          card.querySelector('button').addEventListener('click', () => this.cb.onSelectOrBuyWardrobe?.(cat, it.id));
+          this.el.hubWardrobeGrid.appendChild(card);
+        }
+      }
+    }
+
+    // 4) 3D Camp Tents & Extras (Glamping, Pavilion, RGB Lights, BBQ, Lounger, Speaker)
+    if (this.el.hubCampGrid) {
+      this.el.hubCampGrid.innerHTML = '';
+      const ownedT = save.camp?.ownedTents || ['tent_classic'];
+      const actT = save.camp?.activeTent || 'tent_classic';
+      for (const t of CAMP_TENTS) {
+        const has = t.price === 0 || ownedT.includes(t.id);
+        const eq = actT === t.id;
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${eq ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${t.icon}</span>
+            <div><strong>${t.name}</strong><small>${t.desc}</small></div>
+          </div>
+          <button type="button" class="small-btn ${eq ? 'alt' : ''}">
+            ${eq ? '✓ Đang dựng' : has ? 'Dựng lều này' : `🪙 Mua (${fmt(t.price)} xu)`}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => this.cb.onSelectOrBuyCampTent?.(t.id));
+        this.el.hubCampGrid.appendChild(card);
+      }
+      const ownedE = save.camp?.ownedExtras || [];
+      const actE = save.camp?.activeExtras || [];
+      for (const ex of CAMP_EXTRAS) {
+        const has = ownedE.includes(ex.id);
+        const on = actE.includes(ex.id);
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${on ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${ex.icon}</span>
+            <div><strong>${ex.name}</strong><small>${ex.desc}</small></div>
+          </div>
+          <button type="button" class="small-btn ${on ? 'alt' : ''}">
+            ${has ? (on ? '✓ Đang đặt (Bấm để cất)' : 'Đặt ra bãi trại') : `🪙 Mua (${fmt(ex.price)} xu)`}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => this.cb.onToggleOrBuyCampExtra?.(ex.id));
+        this.el.hubCampGrid.appendChild(card);
+      }
+    }
+  }
+
+  /** Hub Tab 8: Tackle Rig Builder (Hooks + Sinkers + Leaders) & Crab Traps! */
+  _renderTackleBuilder(save) {
+    const mods = getTackleRigModifiers(save);
+    if (this.el.hubTackleSummary) {
+      this.el.hubTackleSummary.textContent = `🪝 Giàn câu: ${mods.hook.icon} ${mods.hook.name} · ${mods.sinker.icon} ${mods.sinker.name} · ${mods.leader.icon} ${mods.leader.name} (Cắn ×${mods.biteSpeedMult.toFixed(2)} · Hiếm +${Math.round(mods.rareBonus * 100)}% · Giảm rỉa giả −${Math.round(mods.fakeBiteReduction * 100)}%)`;
+    }
+    const renderCat = (el, cat, list) => {
+      if (!el) return;
+      const owned = save.ownedTackle?.[cat] || [list[0].id];
+      const eq = save.tackleRig?.[cat] || list[0].id;
+      el.innerHTML = '';
+      for (const it of list) {
+        const has = it.price === 0 || owned.includes(it.id);
+        const isEq = eq === it.id;
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${isEq ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${it.icon}</span>
+            <div><strong>${it.name}</strong><small>${it.desc}</small></div>
+          </div>
+          <button type="button" class="small-btn ${isEq ? 'alt' : ''}">
+            ${isEq ? '✓ Đang lắp' : has ? 'Lắp vào giàn' : `🪙 Mua (${fmt(it.price)} xu)`}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => this.cb.onSelectOrBuyTackle?.(cat, it.id));
+        el.appendChild(card);
+      }
+    };
+    renderCat(this.el.hubHooksGrid, 'hook', HOOKS);
+    renderCat(this.el.hubSinkersGrid, 'sinker', SINKERS);
+    renderCat(this.el.hubLeadersGrid, 'leader', LEADERS);
+
+    if (this.el.hubTrapsGrid) {
+      const owned = save.traps?.ownedTypes || ['trap_bamboo'];
+      const act = save.traps?.activeType || 'trap_bamboo';
+      this.el.hubTrapsGrid.innerHTML = '';
+      for (const tr of TRAP_TYPES) {
+        const has = owned.includes(tr.id);
+        const isEq = act === tr.id;
+        const card = document.createElement('div');
+        card.className = `hub-skill-card ${isEq ? 'is-active' : ''}`;
+        card.innerHTML = `
+          <div class="hub-skill-head">
+            <span class="hub-skill-ico">${tr.icon}</span>
+            <div><strong>${tr.name}</strong><small>${tr.desc}</small></div>
+          </div>
+          <button type="button" class="small-btn ${isEq ? 'alt' : ''}">
+            ${isEq ? '✓ Đang dùng (Phím 7 thả lồng)' : has ? 'Chọn lồng này' : `🪙 Mua (${fmt(tr.price)} xu)`}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => this.cb.onSelectOrBuyTrap?.(tr.id));
+        this.el.hubTrapsGrid.appendChild(card);
+      }
+    }
+  }
+
+  /** Hub Tab 9: 8-Lake Story Quests ("Lão Ngư 8 Miền")! */
+  _renderStory(save) {
+    const story = ensureStoryProgress(save);
+    const doneCnt = Object.values(story).filter((s) => s.completed).length;
+    if (this.el.hubStorySummary) {
+      this.el.hubStorySummary.textContent = `📖 Hành Trình Lão Ngư 8 Miền: Đã hoàn tất ${doneCnt}/${STORY_CHAPTERS.length} chương · Hoàn thành các chặng để nhận Xu, XP & Mảnh Cổ Vật!`;
+    }
+    if (!this.el.hubStoryGrid) return;
+    this.el.hubStoryGrid.innerHTML = '';
+    for (const ch of STORY_CHAPTERS) {
+      const st = story[ch.zoneId];
+      const stage = ch.stages[st.stageIdx] || ch.stages[ch.stages.length - 1];
+      const prog = st.completed ? stage.target : Math.min(stage.target, st.progress || 0);
+      const pct = Math.round((prog / Math.max(1, stage.target)) * 100);
+      const canClaim = !st.completed && prog >= stage.target;
+      const zName = ZONES_BY_ID[ch.zoneId]?.name || ch.zoneId;
+      const card = document.createElement('div');
+      card.className = `hub-quest-card ${canClaim ? 'is-done' : ''} ${st.completed ? 'is-claimed' : ''}`;
+      card.innerHTML = `
+        <div class="hub-quest-head">
+          <span class="hub-quest-ico">${ch.npcIcon}</span>
+          <div class="hub-quest-meta">
+            <strong>${ch.title} — ${ch.npcName} (${zName})</strong>
+            <small>${ch.lore}</small>
+            <small style="color:#7dd3fc;">Chặng ${Math.min(st.stageIdx + 1, ch.stages.length)}/${ch.stages.length}: ${st.completed ? '✓ Đã hoàn thành toàn bộ chương!' : stage.text}</small>
+          </div>
+          <span class="hub-quest-prog">${prog}/${stage.target}</span>
+        </div>
+        <div class="hub-quest-bar"><div class="hub-quest-fill" style="width:${pct}%"></div></div>
+        <div class="hub-quest-foot">
+          <span class="hub-quest-reward">🪙 +${fmt(stage.rewardCoins)} xu · ⭐ +${stage.rewardXp} XP${stage.bonusShard ? ' · 🧩 +1 Mảnh Cổ Vật' : ''}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="small-btn alt story-go-btn">🗺️ Tới hồ</button>
+            <button type="button" class="small-btn story-claim-btn ${canClaim ? '' : 'alt'}" ${canClaim ? '' : 'disabled'}>
+              ${st.completed ? '✓ Hoàn tất' : canClaim ? '🎁 Nhận thưởng' : 'Đang làm'}
+            </button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.story-go-btn').addEventListener('click', () => this.cb.onTravelToZone?.(ch.zoneId));
+      if (canClaim) {
+        card.querySelector('.story-claim-btn').addEventListener('click', () => this.cb.onClaimStory?.(ch.zoneId));
+      }
+      this.el.hubStoryGrid.appendChild(card);
     }
   }
 

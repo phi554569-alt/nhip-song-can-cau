@@ -12,8 +12,10 @@ import { RARITY_META } from '../config/constants.js?v=21';
 import { FISH_BY_ID } from '../config/fishData.js?v=21';
 import { getFishDiet } from '../config/fishDataExtra.js?v=21';
 import { BOSS_BY_ID } from './expansionSystems.js?v=21';
+import { NIGHT_SQUID_SPECIES, TANK_THEME_BY_ID, ensureMiniAquarium } from './v3Systems.js?v=21';
 
-const lookupSpecies = (id) => FISH_BY_ID[id] || BOSS_BY_ID[id];
+const SQUID_BY_ID = Object.fromEntries(NIGHT_SQUID_SPECIES.map((s) => [s.id, s]));
+const lookupSpecies = (id) => FISH_BY_ID[id] || BOSS_BY_ID[id] || SQUID_BY_ID[id];
 
 export const KEEPNET_MAX = 12;
 export const AQUARIUM_MAX = 8;
@@ -191,6 +193,7 @@ export function addCatchToKeepnet(save, catchResult) {
     weightKg: catchResult.weightKg,
     valueCoins: catchResult.valueCoins,
     isTrophy: Boolean(catchResult.isTrophy),
+    variant: catchResult.variant || null,
     caughtAt: Date.now(),
   };
   save.keepnet.push(entry);
@@ -221,10 +224,13 @@ export function sellAllKeepnet(save, timeHours = 8, marketSeed = 1) {
   return { count, coins: totalCoins };
 }
 
-export function addFishToAquarium(save, spec) {
-  if (!Array.isArray(save.aquarium)) save.aquarium = [];
-  if (save.aquarium.length >= AQUARIUM_MAX) {
-    return { ok: false, reason: `Bể cá đã đầy (${AQUARIUM_MAX}/${AQUARIUM_MAX})! Hãy bán, ăn hoặc thả bớt 1 con trong Bể cá.` };
+export function addFishToAquarium(save, spec, targetTankId = null) {
+  const ma = ensureMiniAquarium(save);
+  const tid = targetTankId && ma.unlockedTanks.includes(targetTankId) ? targetTankId : ma.activeTank || 'freshwater';
+  const list = ma.tanks[tid] || (ma.tanks[tid] = []);
+  const cap = TANK_THEME_BY_ID[tid]?.capacity || AQUARIUM_MAX;
+  if (list.length >= cap) {
+    return { ok: false, reason: `Bể cá đã đầy (${cap}/${cap})! Hãy bán, ăn, thả bớt hoặc đổi sang bể khác.` };
   }
   const fishId = spec.fishId || spec.fish?.id;
   const fish = lookupSpecies(fishId);
@@ -238,39 +244,56 @@ export function addFishToAquarium(save, spec) {
     weightKg: spec.weightKg,
     valueCoins: Math.max(1, Math.round(Number(spec.valueCoins) || fish.baseValue || 10)),
     isTrophy: Boolean(spec.isTrophy),
+    variant: spec.variant || null,
+    growthPct: Number(spec.growthPct || 0),
     addedAt: Date.now(),
   };
-  save.aquarium.push(tankEntry);
-  return { ok: true, entry: tankEntry };
+  list.push(tankEntry);
+  if (tid === 'freshwater') save.aquarium = list;
+  return { ok: true, entry: tankEntry, tankId: tid };
 }
 
-export function moveKeepnetToAquarium(save, uid) {
+export function moveKeepnetToAquarium(save, uid, targetTankId = null) {
   if (!Array.isArray(save.keepnet)) return { ok: false, reason: 'Rọng trống.' };
   const idx = save.keepnet.findIndex((e) => e.uid === uid);
   if (idx < 0) return { ok: false, reason: 'Không tìm thấy cá trong rọng.' };
-  const res = addFishToAquarium(save, save.keepnet[idx]);
+  const res = addFishToAquarium(save, save.keepnet[idx], targetTankId);
   if (!res.ok) return res;
   save.keepnet.splice(idx, 1);
   return res;
 }
 
-export function sellAquariumItem(save, uid, timeHours = 8, marketSeed = 1) {
-  if (!Array.isArray(save.aquarium)) return { ok: false, coins: 0 };
-  const idx = save.aquarium.findIndex((e) => e.uid === uid);
-  if (idx < 0) return { ok: false, coins: 0 };
-  const [entry] = save.aquarium.splice(idx, 1);
-  const quote = getMarketPrice(entry, save, timeHours, marketSeed);
-  save.coins += quote.price;
-  save.stats.totalCoinsEarned = (save.stats.totalCoinsEarned || 0) + quote.price;
-  return { ok: true, entry, coins: quote.price, pct: quote.pct };
+export function sellAquariumItem(save, uid, timeHours = 8, marketSeed = 1, tankId = null) {
+  const ma = ensureMiniAquarium(save);
+  const searchIds = tankId ? [tankId] : Object.keys(ma.tanks);
+  for (const tid of searchIds) {
+    const list = ma.tanks[tid] || [];
+    const idx = list.findIndex((e) => e.uid === uid);
+    if (idx >= 0) {
+      const [entry] = list.splice(idx, 1);
+      if (tid === 'freshwater') save.aquarium = list;
+      const quote = getMarketPrice(entry, save, timeHours, marketSeed);
+      save.coins += quote.price;
+      save.stats.totalCoinsEarned = (save.stats.totalCoinsEarned || 0) + quote.price;
+      return { ok: true, entry, coins: quote.price, pct: quote.pct, tankId: tid };
+    }
+  }
+  return { ok: false, coins: 0 };
 }
 
-export function removeFishFromAquarium(save, uid) {
-  if (!Array.isArray(save.aquarium)) return false;
-  const idx = save.aquarium.findIndex((e) => e.uid === uid);
-  if (idx < 0) return false;
-  save.aquarium.splice(idx, 1);
-  return true;
+export function removeFishFromAquarium(save, uid, tankId = null) {
+  const ma = ensureMiniAquarium(save);
+  const searchIds = tankId ? [tankId] : Object.keys(ma.tanks);
+  for (const tid of searchIds) {
+    const list = ma.tanks[tid] || [];
+    const idx = list.findIndex((e) => e.uid === uid);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      if (tid === 'freshwater') save.aquarium = list;
+      return true;
+    }
+  }
+  return false;
 }
 
 // ============================================================================

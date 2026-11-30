@@ -75,6 +75,8 @@ export class MultiplayerView {
       this.cb.onStartTournament?.({ mode, durationMin });
     });
     this.el.btnMpTriggerEvent?.addEventListener('click', () => this.cb.onTriggerWorldEvent?.());
+    this.el.btnMpStartRaid?.addEventListener('click', () => this.cb.onStartRaid?.());
+    this.el.btnMpStartBingo?.addEventListener('click', () => this.cb.onStartBingo?.());
     this.el.btnMpPostTrade?.addEventListener('click', () => {
       const val = this.el.mpTradeItemSelect?.value || '';
       const askCoins = Math.max(1, Math.round(Number(this.el.mpTradePriceInput?.value) || 30));
@@ -117,6 +119,7 @@ export class MultiplayerView {
       { id: 'chat', label: '💬 Trò chuyện' },
       { id: 'rank', label: `🏆 Xếp hạng (${summary.leaderboard?.length || 0})` },
       { id: 'tourn', label: hasTourn ? '🥇 Giải đấu (LIVE)' : '🥇 Giải đấu & Sự kiện' },
+      { id: 'raid', label: mp.raidBoss && !mp.raidBoss.defeated ? '🐙 Raid & Bingo (LIVE)' : '🐙 Raid & Bingo' },
       { id: 'trade', label: `🏪 Chợ đổi đồ${tradeCount > 0 ? ` (${tradeCount})` : ''}` },
       { id: 'room', label: '🎙️ Phòng & Mic' },
     ];
@@ -136,12 +139,14 @@ export class MultiplayerView {
     this.el.mpPaneChat?.classList.toggle('hidden', this.activeTab !== 'chat');
     this.el.mpPaneRank?.classList.toggle('hidden', this.activeTab !== 'rank');
     this.el.mpPaneTourn?.classList.toggle('hidden', this.activeTab !== 'tourn');
+    this.el.mpPaneRaid?.classList.toggle('hidden', this.activeTab !== 'raid');
     this.el.mpPaneTrade?.classList.toggle('hidden', this.activeTab !== 'trade');
     this.el.mpPaneRoom?.classList.toggle('hidden', this.activeTab !== 'room');
 
     if (this.activeTab === 'chat') this._renderChat(mp);
     else if (this.activeTab === 'rank') this._renderLeaderboard(mp, summary);
     else if (this.activeTab === 'tourn') this._renderTournament(mp);
+    else if (this.activeTab === 'raid') this._renderRaidAndBingo(mp);
     else if (this.activeTab === 'trade') this._renderTradeMarket(mp, save);
     else this._renderRoomPane(mp, save, summary, this._lastVoice);
   }
@@ -590,6 +595,53 @@ export class MultiplayerView {
           chip.className = 'inv-stat-chip';
           chip.innerHTML = `📍 ${ZONES_BY_ID[zId]?.name || zId}: <strong>${cnt} người</strong>`;
           this.el.mpZoneRoster.appendChild(chip);
+        }
+      }
+    }
+  }
+
+  _renderRaidAndBingo(mp) {
+    const raid = mp.raidBoss;
+    if (this.el.mpRaidStatus) {
+      if (!raid || raid.defeated || Date.now() >= raid.endsAt) {
+        this.el.mpRaidStatus.innerHTML = `<div class="mp-empty">Chưa có Raid Boss đang hoạt động — bấm Triệu Hồi để cùng cả phòng (hoặc chơi đơn) đánh Thủy Quái khổng lồ!</div>`;
+      } else {
+        const pct = Math.max(0, Math.min(100, Math.round((raid.hp / Math.max(1, raid.maxHp)) * 100)));
+        const rem = Math.max(0, Math.ceil((raid.endsAt - Date.now()) / 1000));
+        const topDmg = Object.entries(raid.contributors || {})
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([n, d]) => `${n}: ${Math.round(d)} ST`)
+          .join(' · ');
+        this.el.mpRaidStatus.innerHTML = `
+          <div><strong>${raid.icon} ${raid.name}</strong> tại <strong>${raid.zoneName}</strong> · ⏱ ${rem}s</div>
+          <div class="hub-quest-bar" style="margin:6px 0;"><div class="hub-quest-fill" style="width:${pct}%;background:#f43f5e;"></div></div>
+          <div style="font-size:12px;color:#fda4af;">HP: ${Math.ceil(raid.hp)} / ${raid.maxHp} · Quăng câu vào vòng xoáy giữa hồ để gây sát thương! · Thưởng: 🪙 ${raid.rewardCoins} xu</div>
+          ${topDmg ? `<div style="font-size:11.5px;color:#fde68a;margin-top:4px;">⚔️ Đóng góp: ${topDmg}</div>` : ''}
+        `;
+      }
+    }
+
+    const bingo = mp.bingo;
+    if (this.el.mpBingoStatus) {
+      this.el.mpBingoStatus.textContent = !bingo
+        ? 'Chưa mở bảng Bingo 3×3 — bấm nút bên dưới để tạo bảng 9 loài cá!'
+        : bingo.won
+        ? `🎉 BINGO! ${bingo.winnerName} đã chiến thắng (+${bingo.rewardCoins} xu)! Mở ván mới ngay!`
+        : `🎲 Đang thi Bingo tại ${bingo.zoneName} — câu đủ 1 hàng ngang / dọc / chéo để thắng +${bingo.rewardCoins} xu!`;
+    }
+    if (this.el.mpBingoGrid) {
+      this.el.mpBingoGrid.innerHTML = '';
+      if (bingo?.cells) {
+        for (const c of bingo.cells) {
+          const cell = document.createElement('div');
+          const inWin = Boolean(bingo.winLine?.includes(c.idx));
+          cell.className = `bingo-cell ${c.marked ? 'is-marked' : ''} ${inWin ? 'is-win' : ''}`;
+          cell.innerHTML = `
+            <strong>${c.marked ? '✅ ' : ''}${c.name}</strong>
+            <small>${c.marked ? c.markedBy || 'Đã câu' : c.rarity}</small>
+          `;
+          this.el.mpBingoGrid.appendChild(cell);
         }
       }
     }

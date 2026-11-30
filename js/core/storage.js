@@ -8,7 +8,7 @@ import { STORAGE_KEY, WEATHER_TYPES, XP_CURVE } from '../config/constants.js?v=2
 import { DEFAULT_EQUIP } from '../config/gear.js?v=21';
 import { ALL_ZONE_IDS, ZONES } from '../config/zones.js?v=21';
 
-const DYNAMIC_MAPS = ['journal', 'baitStock', 'nestStock', 'foodStock', 'tickets', 'spots', 'bossKills', 'achievements'];
+const DYNAMIC_MAPS = ['journal', 'baitStock', 'nestStock', 'foodStock', 'tickets', 'spots', 'bossKills', 'achievements', 'story', 'petBonds'];
 
 function createStarterTickets() {
   const t = {};
@@ -47,6 +47,55 @@ export function createDefaultSave() {
     unlockedTitles: ['novice'],
     activeTitle: 'novice',
     quests: null, // Generated on boot by ensureDailyQuests()
+    // v3.0 Ultra persistent progression: Boats, Pets, 3D Wardrobe, Camp, Crab Traps, Tackle Rig, Mini Aquarium, 8-Lake Story
+    ownedBoats: ['boat_none'],
+    activeBoat: 'boat_none',
+    ownedPets: ['pet_none'],
+    activePet: 'pet_none',
+    petBonds: {}, // petId -> { level, xp }
+    ownedWardrobe: {
+      hat: ['hat_default'],
+      jacket: ['jacket_default'],
+      glasses: ['glasses_none'],
+      backpack: ['pack_none'],
+    },
+    wardrobe: {
+      hat: 'hat_default',
+      jacket: 'jacket_default',
+      glasses: 'glasses_none',
+      backpack: 'pack_none',
+    },
+    camp: {
+      ownedTents: ['tent_classic'],
+      activeTent: 'tent_classic',
+      ownedExtras: [],
+      activeExtras: [],
+    },
+    traps: {
+      ownedTypes: ['trap_bamboo'],
+      activeType: 'trap_bamboo',
+      slots: [], // [{ id, typeId, zoneId, x, z, placedAt, fillSec, readyCatch }]
+    },
+    ownedTackle: {
+      hook: ['hook_standard'],
+      sinker: ['sinker_mid'],
+      leader: ['leader_nylon'],
+    },
+    tackleRig: {
+      hook: 'hook_standard',
+      sinker: 'sinker_mid',
+      leader: 'leader_nylon',
+    },
+    miniAquarium: {
+      activeTank: 'freshwater',
+      unlockedTanks: ['freshwater'],
+      tanks: { freshwater: [], coral_reef: [], arctic_ice: [] },
+      decors: { freshwater: ['decor_kelp'], coral_reef: [], arctic_ice: [] },
+      lastIncomeAt: Date.now(),
+      storedIncome: 0,
+      lastFedAt: 0,
+    },
+    story: {}, // zoneId -> { stageIdx, progress, completed }
     session: { lowWarnedByZone: {}, introAllMapsGranted: true, gift10kGranted: true },
     angler: { hunger: 90, thirst: 90, energy: 95 },
     journal: {
@@ -75,6 +124,11 @@ export function createDefaultSave() {
       totalFishingHours: 0,
       biggestWeightKg: 0,
       biggestFishId: null,
+      mutantsCaught: 0,
+      trapsHauled: 0,
+      raidWins: 0,
+      bingoWins: 0,
+      photosTaken: 0,
     },
     streaks: {
       commonStreak: 0,
@@ -85,6 +139,10 @@ export function createDefaultSave() {
       timeHours: 7.75,
       weather: WEATHER_TYPES.CLEAR,
       weatherTimer: 95,
+      season: 'spring',
+      seasonTimer: 480,
+      cosmicEvent: 'none',
+      cosmicTimer: 0,
     },
     settings: {
       muted: false,
@@ -94,6 +152,9 @@ export function createDefaultSave() {
       headlamp: true, // Auto night headlamp beam in 1st-person POV
       touchDpad: false, // Optional on-screen D-pad (auto-shown on touch devices)
       sonarOpen: false, // Fish Finder Sonar panel (key Z)
+      underwaterCam: false, // Underwater Bite Cam PiP (key 4)
+      squidLamp: false, // Night Squid Spotlight (key 8)
+      radioStation: 'off', // 'off' | 'lofi' | 'acoustic' | 'nature' (key 9)
       playerName: `Cần Thủ ${Math.floor(100 + Math.random() * 900)}`,
     },
     lastSavedAt: Date.now(),
@@ -305,7 +366,7 @@ export function grantExperience(save, amount) {
  * Records a successful catch into the Fish-dex journal and player stats.
  */
 export function recordCatchInJournal(save, catchResult) {
-  const { fish, sizeCm, weightKg, valueCoins } = catchResult;
+  const { fish, sizeCm, weightKg, valueCoins, variant } = catchResult;
   const existing = save.journal[fish.id];
   let isNewSpecies = false;
   let isNewRecord = false;
@@ -318,6 +379,7 @@ export function recordCatchInJournal(save, catchResult) {
       bestSizeCm: sizeCm,
       bestWeightKg: weightKg,
       firstCaughtAt: Date.now(),
+      variants: variant ? [variant] : [],
     };
   } else {
     existing.count += 1;
@@ -328,9 +390,14 @@ export function recordCatchInJournal(save, catchResult) {
     if (weightKg > existing.bestWeightKg) {
       existing.bestWeightKg = weightKg;
     }
+    if (variant) {
+      if (!Array.isArray(existing.variants)) existing.variants = [];
+      if (!existing.variants.includes(variant)) existing.variants.push(variant);
+    }
   }
 
   save.stats.totalCatches += 1;
+  if (variant) save.stats.mutantsCaught = (save.stats.mutantsCaught || 0) + 1;
   save.stats.totalCoinsEarned += valueCoins;
   if (!fish.isJunk && weightKg > save.stats.biggestWeightKg) {
     save.stats.biggestWeightKg = weightKg;

@@ -247,6 +247,18 @@ export class InputManager {
         this.cb.onSetCamera?.('angled');
       } else if ((e.code === 'Digit3' || e.code === 'Numpad3') && !e.repeat) {
         this.cb.onSetCamera?.('third');
+      } else if ((e.code === 'Digit4' || e.code === 'Numpad4') && !e.repeat) {
+        this.cb.onToggleUnderwaterCam?.();
+      } else if ((e.code === 'Digit5' || e.code === 'Numpad5') && !e.repeat) {
+        this.cb.onTogglePhotoMode?.();
+      } else if ((e.code === 'Digit6' || e.code === 'Numpad6') && !e.repeat) {
+        this.cb.onToggleBoat?.();
+      } else if ((e.code === 'Digit7' || e.code === 'Numpad7') && !e.repeat) {
+        this.cb.onTrapAction?.();
+      } else if ((e.code === 'Digit8' || e.code === 'Numpad8') && !e.repeat) {
+        this.cb.onToggleSquidLamp?.();
+      } else if ((e.code === 'Digit9' || e.code === 'Numpad9') && !e.repeat) {
+        this.cb.onCycleRadio?.();
       } else if (e.code === 'KeyR' && !e.repeat) {
         this.cb.onRetrieveRequest?.();
       } else if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {

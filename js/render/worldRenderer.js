@@ -342,7 +342,28 @@ export class WorldRenderer {
     return { buttX, buttY, ctrlX, ctrlY, tipX: pullX, tipY: pullY };
   }
 
-  render(ctx, { state, zone, atmosphere, waterSim, physics, gearStats, pointerInWater, cameraMode = 'third', peers = null, mySpot = 1, rigMode = 'mid', headlampOn = true, worldEvent = null, activeRodSkin = 'default' }) {
+  render(
+    ctx,
+    {
+      state,
+      zone,
+      atmosphere,
+      waterSim,
+      physics,
+      gearStats,
+      pointerInWater,
+      cameraMode = 'third',
+      peers = null,
+      mySpot = 1,
+      rigMode = 'mid',
+      headlampOn = true,
+      worldEvent = null,
+      activeRodSkin = 'default',
+      v3Scene = null,
+      raidBoss = null,
+      squidLampOn = false,
+    }
+  ) {
     const L = this.layout;
     ctx.clearRect(0, 0, L.width, L.height);
 
@@ -441,9 +462,9 @@ export class WorldRenderer {
     const angBlend = this.angBlend;
 
     if (use3d) {
-      // Pure WebGL 3D Scenery + Planar Water Reflection + GPU Refracted Water + 3D Foreground Shore
+      // Pure WebGL 3D Scenery + Planar Water Reflection + GPU Refracted Water + 3D Foreground Shore + 3D Actors (Boat/Angler/Pet/Camp/Traps)
       waterSim.prepareUnderwaterCanvas(atmosphere, drawUnderwater);
-      this.webgl3d.render({ zone, atmosphere, waterSim });
+      this.webgl3d.render({ zone, atmosphere, waterSim, v3Scene });
       // Keep 2D water horizon synchronized on the exact same frame when pitching the 3D orbit camera!
       if (this.orbitBlend > 0.001) {
         this._applyWaterRatios(this.webgl3d.activeHorizonRatio, this.webgl3d.activeShoreRatio);
@@ -496,9 +517,30 @@ export class WorldRenderer {
       this._drawEventHotspot(ctx, worldEvent);
     }
 
+    // 4c. Night Squid Spotlight turquoise cone + glowing swimming squids!
+    if (squidLampOn && atmosphere.daylight < 0.65) {
+      this._drawNightSquidSpotlight(ctx, physics, atmosphere);
+    }
+
+    // 4d. Colossal Swirling Raid Boss Whirlpool Vortex & Shared HP Bar!
+    if (raidBoss && !raidBoss.defeated && raidBoss.zoneId === zone.id && Date.now() < raidBoss.endsAt) {
+      this._drawRaidBossVortex(ctx, raidBoss);
+    }
+
+    // 4e. Floating Crab Trap Ready Badges & Companion Pet Alert Emotes!
+    if (Array.isArray(v3Scene?.traps) && v3Scene.traps.length > 0) {
+      this._drawTrapBadges(ctx, v3Scene.traps, project3D);
+    }
+    if (physics.petCue?.timer > 0 && physics.petCue.text) {
+      this._drawPetCueBubble(ctx, physics, v3Scene, project3D);
+    }
+
     this._drawNestMarkers(ctx, physics);
 
     const isFirstPerson = cameraMode === 'first';
+    const use3DAngler = Boolean(use3d && this.webgl3d.using3DAngler && !isFirstPerson);
+    const hand3D = use3DAngler && typeof this.webgl3d.getAnglerHandScreen === 'function' ? this.webgl3d.getAnglerHandScreen() : null;
+    const activeGrip = hand3D ? { x: hand3D.sx * L.width, y: hand3D.sy * L.height } : this.angler.getGrip();
     const trauma = physics.cameraKick?.trauma || 0;
     const applyKick = (isFirstPerson || angBlend > 0.35) && trauma > 0.015;
     if (applyKick) {
@@ -515,7 +557,7 @@ export class WorldRenderer {
           state,
           this.angler.getFirstPersonGrip(physics.rod.angleOffset, physics.rod.pitchOffset)
         )
-      : this._computeRodGeometry(physics, state, this.angler.getGrip(), angBlend);
+      : this._computeRodGeometry(physics, state, activeGrip, angBlend);
 
     // Track crisp rod-tip motion-blur whip trail during explosive Hookset!
     if (physics.hookset?.active) {
@@ -588,8 +630,8 @@ export class WorldRenderer {
       });
     }
 
-    // 10b. Simple Fishing Tent back interior + seated Angler character body (3rd-person & distant angled views)
-    if (!isFirstPerson) {
+    // 10b. Simple Fishing Tent back interior + seated Angler character body (skipped when True 3D WebGL Angler is rendered!)
+    if (!isFirstPerson && !use3DAngler) {
       this.angler.drawTentBack(ctx);
       this.angler.drawBody(ctx);
     }
@@ -616,6 +658,8 @@ export class WorldRenderer {
     // 12b. Arms & hands holding the rod + Front simple tent roof overhang & bubbles!
     if (isFirstPerson) {
       this.angler.drawFirstPersonArms(ctx, rodGeom);
+    } else if (use3DAngler) {
+      this.angler.drawOverlays(ctx);
     } else {
       this.angler.drawArms(ctx, rodGeom);
       this.angler.drawTentFront(ctx);
@@ -1798,6 +1842,152 @@ export class WorldRenderer {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
     ctx.shadowBlur = 5;
     ctx.fillText(`${ev.icon} ĐIỂM VÀNG SỰ KIỆN · QUĂNG VÀO ĐÂY!`, p.x, p.y - ry - 9);
+    ctx.restore();
+  }
+
+  /** Renders the turquoise glowing Night Squid Spotlight beam + luminous swimming squids! */
+  _drawNightSquidSpotlight(ctx, physics, atmosphere) {
+    const L = this.layout;
+    const t = performance.now() * 0.001;
+    const center = this.waterToScreen(0.5, 0.72);
+    const rx = Math.max(54, L.width * 0.1);
+    const ry = rx * 0.42;
+    const nightBoost = clamp(1 - atmosphere.daylight * 1.15, 0.25, 1);
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(center.x, center.y, 6, center.x, center.y, rx * 1.45);
+    grad.addColorStop(0, `rgba(56, 238, 255, ${(0.46 * nightBoost).toFixed(2)})`);
+    grad.addColorStop(0.55, `rgba(14, 165, 233, ${(0.22 * nightBoost).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(center.x, center.y, rx * 1.45, ry * 1.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing tiny squid silhouettes darting inside the light pool!
+    for (let i = 0; i < 4; i++) {
+      const a = t * (0.9 + i * 0.22) + i * 1.6;
+      const sx = center.x + Math.cos(a) * rx * 0.58;
+      const sy = center.y + Math.sin(a * 1.2) * ry * 0.52;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(125, 245, 255, 0.78)' : 'rgba(244, 114, 182, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 6.5, 2.6, a + Math.PI * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '800 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#a5f3fc';
+    ctx.fillText('💡 ĐÈN RỌI MỰC ĐÊM (ĐANG HÚT MỰC)', center.x, center.y - ry - 6);
+    ctx.restore();
+  }
+
+  /** Renders the colossal swirling Raid Boss whirlpool vortex + live shared room HP bar! */
+  _drawRaidBossVortex(ctx, raid) {
+    const L = this.layout;
+    const p = this.waterToScreen(raid.vortex.wx, raid.vortex.wy);
+    const t = performance.now() * 0.0028;
+    const rx = Math.max(58, raid.vortex.radius * L.waterW * 0.78);
+    const ry = rx * 0.42;
+
+    ctx.save();
+    const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, rx * 1.25);
+    g.addColorStop(0, 'rgba(244, 63, 94, 0.55)');
+    g.addColorStop(0.55, 'rgba(168, 85, 247, 0.28)');
+    g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx * 1.25, ry * 1.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating spiral vortex rings
+    ctx.lineWidth = 2.4;
+    for (let ring = 0; ring < 3; ring++) {
+      const rr = (0.45 + ring * 0.26) + Math.sin(t + ring) * 0.04;
+      ctx.strokeStyle = ring === 0 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(244, 63, 94, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx * rr, ry * rr, 0, t + ring * 2.1, t + ring * 2.1 + Math.PI * 1.35);
+      ctx.stroke();
+    }
+
+    // Shared Boss HP Bar right above the whirlpool!
+    const hpPct = clamp((raid.hp || 0) / Math.max(1, raid.maxHp || 1), 0, 1);
+    const barW = 156;
+    const bx = clamp(p.x - barW * 0.5, 16, L.width - barW - 16);
+    const by = p.y - ry - 32;
+    ctx.fillStyle = 'rgba(18, 6, 26, 0.88)';
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx - 6, by - 16, barW + 12, 30, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '800 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`${raid.icon} RAID: ${raid.name} (${Math.ceil(raid.hp)}/${raid.maxHp})`, bx + barW * 0.5, by - 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(bx, by + 3, barW, 6);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(bx, by + 3, barW * hpPct, 6);
+    ctx.restore();
+  }
+
+  /** Renders live floating badges above placed Crab Traps when full & ready to pull! */
+  _drawTrapBadges(ctx, traps, project3D) {
+    const L = this.layout;
+    ctx.save();
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < traps.length; i++) {
+      const tr = traps[i];
+      const pt = project3D
+        ? project3D(tr.worldX ?? -3.8 + i * 3.8, 0.6, tr.worldZ ?? 1.1)
+        : null;
+      const sx = pt ? pt.sx * L.width : L.width * (0.28 + i * 0.22);
+      const sy = pt ? pt.sy * L.height - 14 : L.shoreY - 22;
+      if (sx < 10 || sx > L.width - 10 || sy < 10 || sy > L.height - 10) continue;
+      const ready = Boolean(tr.readyCatch);
+      const rem = Math.max(0, Math.ceil(((tr.placedAt + tr.fillSec * 1000) - Date.now()) / 1000));
+      const label = ready ? `🦀 Lồng #${i + 1} ĐẦY! [7]` : `🧺 Lồng #${i + 1} (${rem}s)`;
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = ready ? 'rgba(120, 53, 15, 0.92)' : 'rgba(10, 24, 38, 0.78)';
+      ctx.strokeStyle = ready ? '#fde047' : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(sx - tw * 0.5 - 8, sy - 11, tw + 16, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = ready ? '#fef08a' : '#cbd5e1';
+      ctx.fillText(label, sx, sy + 3);
+    }
+    ctx.restore();
+  }
+
+  /** Renders floating comic alert bubble right above the Companion Pet! */
+  _drawPetCueBubble(ctx, physics, v3Scene, project3D) {
+    const L = this.layout;
+    const boat = v3Scene?.boat?.active ? v3Scene.boat : null;
+    const px = boat ? boat.x + 0.45 : 1.52;
+    const pz = boat ? boat.z - 1.15 : 4.65;
+    const pt = project3D ? project3D(px, 2.05, pz) : null;
+    const sx = pt ? clamp(pt.sx * L.width, 90, L.width - 90) : L.width * 0.62;
+    const sy = pt ? clamp(pt.sy * L.height, 84, L.height - 80) : L.shoreY - 68;
+    const txt = physics.petCue.text;
+    ctx.save();
+    ctx.font = '800 11.5px system-ui, sans-serif';
+    const tw = ctx.measureText(txt).width;
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(sx - tw * 0.5 - 10, sy - 13, tw + 20, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#78350f';
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, sx, sy + 3);
     ctx.restore();
   }
 

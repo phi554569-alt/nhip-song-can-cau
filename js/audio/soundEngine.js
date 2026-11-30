@@ -28,6 +28,12 @@ export class SoundEngine {
     this.reelGain = null;
     this.reelFilter = null;
     this.clickTimer = 0;
+
+    // v3.0 Procedural Lakeside Chill Radio ('off' | 'lofi' | 'acoustic' | 'nature')
+    this.radioStation = 'off';
+    this.radioTimer = 0;
+    this.radioStep = 0;
+    this.radioGain = null;
   }
 
   unlock() {
@@ -47,6 +53,10 @@ export class SoundEngine {
       this.ambientGain = this.ctx.createGain();
       this.ambientGain.gain.value = 0.34;
       this.ambientGain.connect(this.masterGain);
+
+      this.radioGain = this.ctx.createGain();
+      this.radioGain.gain.value = 0.24;
+      this.radioGain.connect(this.masterGain);
 
       this.noiseBuffer = this._createNoiseBuffer(3.0);
       this._setupReelTensionSynth();
@@ -1089,5 +1099,198 @@ export class SoundEngine {
     g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.045);
+  }
+
+  /** Crisp mechanical DSLR camera shutter sound for Photo Mode! */
+  playCameraShutter() {
+    if (!this.unlock()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Crisp high-frequency mechanical curtain click
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.value = 1800;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    g.gain.setValueAtTime(0.18, now + 0.065);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.13);
+  }
+
+  /** Adorable Companion Pet audio cue (Shiba bark / Cat meow / Otter chirp). */
+  playPetCue(petId = 'pet_shiba') {
+    if (!this.unlock()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (petId === 'pet_cat') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(840, now + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.34);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else if (petId === 'pet_otter') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(1420, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(1120, now + 0.18);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.08, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else {
+      // Friendly double Shiba yap!
+      [0, 0.14].forEach((off) => {
+        const o2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        o2.type = 'sawtooth';
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 540;
+        o2.frequency.setValueAtTime(420, now + off);
+        o2.frequency.exponentialRampToValueAtTime(260, now + off + 0.09);
+        g2.gain.setValueAtTime(0.001, now + off);
+        g2.gain.linearRampToValueAtTime(0.11, now + off + 0.015);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + off + 0.11);
+        o2.connect(f);
+        f.connect(g2);
+        g2.connect(this.sfxGain);
+        o2.start(now + off);
+        o2.stop(now + off + 0.12);
+      });
+    }
+  }
+
+  /** Sets the procedural Lakeside Chill Radio station ('off' | 'lofi' | 'acoustic' | 'nature'). */
+  setRadioStation(stationId) {
+    this.radioStation = ['lofi', 'acoustic', 'nature'].includes(stationId) ? stationId : 'off';
+    this.radioTimer = 0.05;
+    if (this.radioStation !== 'off') this.unlock();
+  }
+
+  /** Steps the zero-dependency procedural Web Audio Radio sequencer smoothly each frame! */
+  updateRadio(dt, paused = false) {
+    if (paused || this.muted || this.radioStation === 'off' || !this.initialized || !this.ctx || !this.radioGain) {
+      return;
+    }
+    this.radioTimer -= dt;
+    if (this.radioTimer > 0) return;
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const step = this.radioStep++;
+
+    if (this.radioStation === 'lofi') {
+      // Warm Rhodes jazz-7th chord progression (Fmaj7 -> Em7 -> Dm7 -> Cmaj7) + soft lo-fi sub-kick/brush!
+      this.radioTimer = 0.42; // ~71 BPM chill 8th-note grid
+      const chords = [
+        [174.61, 220.0, 261.63, 329.63],
+        [164.81, 196.0, 246.94, 293.66],
+        [146.83, 174.61, 220.0, 261.63],
+        [130.81, 164.81, 196.0, 246.94],
+      ];
+      if (step % 8 === 0) {
+        const chord = chords[Math.floor(step / 8) % chords.length];
+        chord.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const filt = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq * (1 + (Math.random() - 0.5) * 0.004), now + i * 0.03);
+          filt.type = 'lowpass';
+          filt.frequency.value = 920;
+          g.gain.setValueAtTime(0.001, now + i * 0.03);
+          g.gain.linearRampToValueAtTime(0.075, now + i * 0.03 + 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+          osc.connect(filt);
+          filt.connect(g);
+          g.connect(this.radioGain);
+          osc.start(now + i * 0.03);
+          osc.stop(now + 3.2);
+        });
+      }
+      // Soft muffled lo-fi kick on beats 0 & 5, gentle brush hat on even off-beats
+      if (step % 8 === 0 || step % 8 === 5) {
+        const kOsc = ctx.createOscillator();
+        const kG = ctx.createGain();
+        kOsc.type = 'sine';
+        kOsc.frequency.setValueAtTime(105, now);
+        kOsc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        kG.gain.setValueAtTime(0.14, now);
+        kG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        kOsc.connect(kG);
+        kG.connect(this.radioGain);
+        kOsc.start(now);
+        kOsc.stop(now + 0.18);
+      } else if (step % 2 === 1 && this.noiseBuffer) {
+        const hSrc = ctx.createBufferSource();
+        hSrc.buffer = this.noiseBuffer;
+        const hF = ctx.createBiquadFilter();
+        hF.type = 'highpass';
+        hF.frequency.value = 4200;
+        const hG = ctx.createGain();
+        hG.gain.setValueAtTime(0.025, now);
+        hG.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        hSrc.connect(hF);
+        hF.connect(hG);
+        hG.connect(this.radioGain);
+        hSrc.start(now);
+        hSrc.stop(now + 0.06);
+      }
+    } else if (this.radioStation === 'acoustic') {
+      // Peaceful Sunset Acoustic Guitar fingerpicked pentatonic arpeggio!
+      this.radioTimer = 0.34;
+      const arp = [261.63, 329.63, 392.0, 493.88, 523.25, 392.0, 329.63, 293.66, 220.0, 261.63, 329.63, 440.0, 392.0, 329.63, 261.63, 196.0];
+      const freq = arp[step % arp.length];
+      const osc = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(1650, now);
+      filt.frequency.exponentialRampToValueAtTime(420, now + 0.85);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(this.radioGain);
+      osc.start(now);
+      osc.stop(now + 1.1);
+    } else if (this.radioStation === 'nature') {
+      // Tranquil Zen Wind Chimes + warm lakeside resonance!
+      this.radioTimer = 1.6 + Math.random() * 1.9;
+      const chimeNotes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+      const freq = chimeNotes[Math.floor(Math.random() * chimeNotes.length)];
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.055, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+      osc.connect(g);
+      g.connect(this.radioGain);
+      osc.start(now);
+      osc.stop(now + 2.5);
+    }
   }
 }

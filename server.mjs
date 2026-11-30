@@ -1215,6 +1215,80 @@ export class FishingRoomHub {
           break;
         }
 
+        case 'raid_start': {
+          if (!currentRoom) return;
+          const raid = msg.raid && typeof msg.raid === 'object' ? msg.raid : null;
+          if (!raid || !raid.name) return;
+          currentRoom.raidBoss = {
+            ...raid,
+            hp: Math.max(100, Number(raid.maxHp) || 600),
+            maxHp: Math.max(100, Number(raid.maxHp) || 600),
+            contributors: {},
+            defeated: false,
+          };
+          this._broadcastRoom(currentRoom, { type: 'raid_sync', raidBoss: currentRoom.raidBoss });
+          this._pushChat(currentRoom, {
+            id: `${Date.now()}_${Math.random()}`,
+            system: true,
+            highlight: true,
+            text: `${currentRoom.raidBoss.icon} ${player.name} vừa triệu hồi RAID BOSS: ${currentRoom.raidBoss.name} tại ${currentRoom.raidBoss.zoneName}!`,
+            ts: Date.now(),
+          });
+          break;
+        }
+
+        case 'raid_damage': {
+          if (!currentRoom || !currentRoom.raidBoss || currentRoom.raidBoss.defeated) return;
+          const dmg = Math.max(1, Math.min(300, Number(msg.damage) || 0));
+          const rb = currentRoom.raidBoss;
+          rb.hp = Math.max(0, rb.hp - dmg);
+          rb.contributors[player.name] = (rb.contributors[player.name] || 0) + dmg;
+          if (rb.hp <= 0) {
+            rb.defeated = true;
+            this._broadcastRoom(currentRoom, { type: 'raid_victory', raidBoss: rb, finisher: player.name });
+            this._pushChat(currentRoom, {
+              id: `${Date.now()}_${Math.random()}`,
+              system: true,
+              highlight: true,
+              text: `🏆 RAID BOSS ${rb.name} ĐÃ BỊ HẠ GỤC! Đòn kết liễu bởi ${player.name} — Cả phòng chia thưởng +${rb.rewardCoins} xu!`,
+              ts: Date.now(),
+            });
+          } else {
+            this._broadcastRoom(currentRoom, { type: 'raid_sync', raidBoss: rb });
+          }
+          break;
+        }
+
+        case 'bingo_start': {
+          if (!currentRoom || !msg.bingo) return;
+          currentRoom.bingo = msg.bingo;
+          this._broadcastRoom(currentRoom, { type: 'bingo_sync', bingo: currentRoom.bingo });
+          this._pushChat(currentRoom, {
+            id: `${Date.now()}_${Math.random()}`,
+            system: true,
+            highlight: true,
+            text: `🎲 ${player.name} mở ván BINGO CÁ 3×3 tại ${msg.bingo.zoneName || 'phòng'}! Ai hoàn thành 1 hàng trước thắng +${msg.bingo.rewardCoins || 1200} xu!`,
+            ts: Date.now(),
+          });
+          break;
+        }
+
+        case 'bingo_sync_update': {
+          if (!currentRoom || !msg.bingo) return;
+          currentRoom.bingo = msg.bingo;
+          this._broadcastRoom(currentRoom, { type: 'bingo_sync', bingo: currentRoom.bingo });
+          if (msg.bingo.won && msg.bingo.winnerName) {
+            this._pushChat(currentRoom, {
+              id: `${Date.now()}_${Math.random()}`,
+              system: true,
+              highlight: true,
+              text: `🎉 BINGO! ${msg.bingo.winnerName} đã hoàn thành bảng Bingo 3×3 và rinh giải +${msg.bingo.rewardCoins || 1200} xu!`,
+              ts: Date.now(),
+            });
+          }
+          break;
+        }
+
         case 'coop_help_request': {
           if (!currentRoom) return;
           const fishName = cleanStr(msg.fishName, 44, 'Cá khổng lồ');

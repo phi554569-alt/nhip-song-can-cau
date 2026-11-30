@@ -13,6 +13,14 @@ import { BITE_RATE_MULT, FISHING_DIFFICULTY, GAME_STATES, RARITY_META, REALISM_T
 import { isInEventHotspot } from '../core/expansionSystems.js?v=21';
 import { RIG_BY_ID } from '../core/progression.js?v=21';
 import { FairFishingRNG } from '../core/rng.js?v=21';
+import {
+  BOAT_BY_ID,
+  MUTANT_VARIANTS,
+  NIGHT_SQUID_SPECIES,
+  SEASON_BY_ID,
+  computeBoatOffshoreMetrics,
+  rollFishMutation,
+} from '../core/v3Systems.js?v=21';
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -173,6 +181,23 @@ export class FishingPhysics {
       facing: 1,
       moving: false,
     };
+
+    // v3.0 Free 3D Boat / Kayak / Motorboat Navigation & Heavy-Fish Drag Physics!
+    this.boat = {
+      active: false,
+      boatId: 'boat_none',
+      x: 0,
+      z: -3.6,
+      vx: 0,
+      vz: 0,
+      heading: 0,
+      speed: 0,
+      anchored: true,
+      wakeTimer: 0,
+    };
+
+    // Companion Pet live reaction cue (alert bubble + dive bounce)
+    this.petCue = { text: '', timer: 0, alertLevel: 0 };
 
     // Diegetic rod visuals (smoothed, adjusted by mouse pointer)
     this.rod = {
@@ -524,11 +549,88 @@ export class FishingPhysics {
     this.spawnCallout(bx, by, '💨 Giật sớm! Cá hoảng bỏ đi', '#ffb480', 1.45);
   }
 
+  /** Drives the 3D Boat/Kayak/Motorboat freely across the lake when unanchored, with wave inertia & V-wake! */
+  moveBoat(dt, dx, dy, { boatId = 'boat_wooden', hatCaptain = false, waterSim = null } = {}) {
+    const b = this.boat;
+    b.boatId = boatId;
+    if (!b.active) return;
+    const meta = BOAT_BY_ID[boatId] || BOAT_BY_ID.boat_wooden;
+    const topSpeed = (meta.speed || 6.5) * (hatCaptain ? 1.1 : 1.0);
+    if (b.anchored) {
+      b.vx *= Math.max(0, 1 - dt * 5);
+      b.vz *= Math.max(0, 1 - dt * 5);
+      b.speed = Math.hypot(b.vx, b.vz);
+      return;
+    }
+    const len = Math.hypot(dx, dy);
+    if (len > 0.01) {
+      const nx = dx / len;
+      const nz = dy / len; // Up arrow (dy = -1) moves out onto deep lake (-Z)!
+      b.vx = lerp(b.vx, nx * topSpeed, Math.min(1, dt * 4.2));
+      b.vz = lerp(b.vz, nz * topSpeed, Math.min(1, dt * 4.2));
+      const targetHead = Math.atan2(nx, -nz);
+      b.heading = this._lerpAngle(b.heading, targetHead, Math.min(1, dt * 5.2));
+    } else {
+      b.vx *= Math.max(0, 1 - dt * 2.6);
+      b.vz *= Math.max(0, 1 - dt * 2.6);
+    }
+    b.x = clamp(b.x + b.vx * dt, -18.5, 18.5);
+    b.z = clamp(b.z + b.vz * dt, -19.5, -0.4);
+    b.speed = Math.hypot(b.vx, b.vz);
+
+    if (b.speed > 0.65 && waterSim) {
+      b.wakeTimer -= dt;
+      if (b.wakeTimer <= 0) {
+        b.wakeTimer = 0.14;
+        const wx = clamp(b.x / 26.0 + 0.5, 0.06, 0.94);
+        const wy = clamp(1.0 - (1.8 - b.z) / 26.0, 0.08, 0.92);
+        waterSim.disturb(wx, wy, 3.8, 0.85);
+      }
+    }
+  }
+
+  /** Heavy hooked fish physically tugs the boat across the waves during intense runs! */
+  applyFishBoatDrag(dt) {
+    const b = this.boat;
+    if (!b.active || !this.fight.active) return;
+    const w = this.fight.catchResult?.weightKg || 1;
+    if (w < 4) return;
+    const meta = BOAT_BY_ID[b.boatId] || BOAT_BY_ID.boat_wooden;
+    const anchorHold = b.anchored ? 0.22 : 1.0;
+    const pull = clamp((w / 22) * (0.45 + this.fight.tension * 0.95) * (this.fight.isSurging ? 1.7 : 1.0), 0, 2.8) * anchorHold / (meta.stability || 1);
+    const ang = Number.isFinite(this.fight.angle) ? this.fight.angle : -Math.PI * 0.5;
+    const dirX = Math.cos(ang);
+    const dirZ = Math.sin(ang);
+    b.x = clamp(b.x + dirX * pull * dt, -18.5, 18.5);
+    b.z = clamp(b.z + dirZ * pull * dt, -19.5, -0.4);
+  }
+
   /**
    * Updates WAITING phase: idle bobbing, river/tide drift, gentle player line twitching,
    * and fish approach / species-aware fake-bite sequence culminating in BITE.
    */
-  updateWaiting(dt, { zone, gearStats, timePeriod, weatherMeta, streaks, isDrifting, waterSim, events, spotMods = null, rigMode = 'mid', skillBonuses = null, worldEvent = null }) {
+  updateWaiting(
+    dt,
+    {
+      zone,
+      gearStats,
+      timePeriod,
+      weatherMeta,
+      streaks,
+      isDrifting,
+      waterSim,
+      events,
+      spotMods = null,
+      rigMode = 'mid',
+      skillBonuses = null,
+      worldEvent = null,
+      seasonId = 'spring',
+      cosmicEvent = 'none',
+      tackleRig = null,
+      squidLampOn = false,
+      pet = null,
+    }
+  ) {
     const rig = RIG_BY_ID[rigMode] || RIG_BY_ID.mid;
     const flt = gearStats.float || { waveDamp: 1, currentDamp: 1 };
     this.bobber.depthNorm = this.getDepthAt(this.bobber.wy, rigMode);
@@ -584,37 +686,99 @@ export class FishingPhysics {
       }
     }
 
-    // Progress toward fish approach -> nibbles -> BITE (active Lure retrieve attracts predators faster!)
-    const activeRate = 1 + (activeLureRetrieve ? 0.9 : 0) + this.wait.twitchBonus * 0.2;
+    // Progress toward fish approach -> nibbles -> BITE (active Lure + Tackle Rig + Season + Squid Lamp boosts!)
+    const seasonMeta = SEASON_BY_ID[seasonId] || { biteMult: 1, rareMult: 1 };
+    const rigSpeed = (tackleRig?.biteSpeedMult || 1) * (timePeriod === 'night' ? 1 + (tackleRig?.nightBonus || 0) : 1);
+    const activeRate = (1 + (activeLureRetrieve ? 0.9 : 0) + this.wait.twitchBonus * 0.2) * (seasonMeta.biteMult || 1) * rigSpeed;
     this.wait.timer += dt * activeRate;
 
     if (this.wait.stage === 'idle' && this.wait.timer >= this.wait.targetWait) {
       const inHotspot = isInEventHotspot(worldEvent, zone.id, this.bobber.wx, this.bobber.wy);
-      // Roll the actual fish / Named Boss / Sunken Treasure using Fair Conditional Bucket RNG
-      const rolled = FairFishingRNG.rollCatch({
-        zoneId: zone.id,
-        depthNorm: this.bobber.depthNorm,
-        timePeriod,
-        weatherId: weatherMeta?.id || 'clear',
-        weatherMeta: {
-          ...weatherMeta,
-          rarityBoost: (weatherMeta?.rarityBoost || 1) * (zone.rarityBoost || 1) * (spotMods?.rarityMult || 1),
-        },
-        baitTier: gearStats.bait,
-        floatTier: gearStats.float,
-        streaks,
-        nest: this.findNestAt(this.bobber.wx, this.bobber.wy),
-        lureActive: rig.isLure && (isDrifting || this.wait.twitchBonus >= 0.6),
-        skillLuckBoost: skillBonuses?.luckBoost || 0,
-        rigMode,
-        worldEvent,
-        inHotspot,
+      const boatMetrics = computeBoatOffshoreMetrics(this.boat);
+      const totalRarityMult =
+        (weatherMeta?.rarityBoost || 1) *
+        (zone.rarityBoost || 1) *
+        (spotMods?.rarityMult || 1) *
+        (seasonMeta.rareMult || 1) *
+        boatMetrics.rareMult *
+        (1 + (tackleRig?.rareBonus || 0) + (timePeriod === 'night' ? (tackleRig?.nightBonus || 0) * 0.5 : 0));
+
+      let rolled;
+      // Night Squid Spotlight attracts luminous Squid & Blue-Ringed Octopus straight into the light cone!
+      if (squidLampOn && (timePeriod === 'night' || timePeriod === 'dusk') && Math.random() < 0.26) {
+        const sp = NIGHT_SQUID_SPECIES[Math.random() < 0.68 ? 0 : 1];
+        const sizeP = 0.2 + Math.random() * 0.78;
+        const sizeCm = Math.round(sp.sizeRange[0] + (sp.sizeRange[1] - sp.sizeRange[0]) * sizeP);
+        const weightKg = Number((sp.weightRange[0] + (sp.weightRange[1] - sp.weightRange[0]) * sizeP).toFixed(2));
+        rolled = {
+          fish: sp,
+          sizeCm,
+          weightKg,
+          sizePercentile: sizeP,
+          isTrophy: sizeP > 0.85,
+          valueCoins: Math.round(sp.baseValue * (0.8 + sizeP * 0.7)),
+          valueXp: Math.round(sp.baseXp * (0.85 + sizeP * 0.5)),
+        };
+      } else {
+        // Roll the actual fish / Named Boss / Sunken Treasure using Fair Conditional Bucket RNG
+        rolled = FairFishingRNG.rollCatch({
+          zoneId: zone.id,
+          depthNorm: clamp(this.bobber.depthNorm + boatMetrics.offshoreDepth * 0.22, 0.05, 1.0),
+          timePeriod,
+          weatherId: weatherMeta?.id || 'clear',
+          weatherMeta: {
+            ...weatherMeta,
+            rarityBoost: totalRarityMult,
+          },
+          baitTier: gearStats.bait,
+          floatTier: gearStats.float,
+          streaks,
+          nest: this.findNestAt(this.bobber.wx, this.bobber.wy),
+          lureActive: rig.isLure && (isDrifting || this.wait.twitchBonus >= 0.6),
+          skillLuckBoost: (skillBonuses?.luckBoost || 0) + (pet?.id === 'pet_otter' ? 0.18 : 0),
+          rigMode,
+          worldEvent,
+          inHotspot,
+        });
+      }
+
+      // Roll Rare Mutant Variant (Albino / Golden / Blood Moon!) — massive value & XP multiplier!
+      const variant = rollFishMutation({
+        cosmicEvent,
+        seasonId,
+        rarity: rolled.fish?.rarity,
+        isBoss: Boolean(rolled.isBoss),
+        isJunk: Boolean(rolled.fish?.isJunk),
+        isTreasure: Boolean(rolled.isTreasure),
       });
+      if (variant && MUTANT_VARIANTS[variant]) {
+        const mv = MUTANT_VARIANTS[variant];
+        rolled.variant = variant;
+        rolled.valueCoins = Math.round((rolled.valueCoins || 20) * mv.valueMult);
+        rolled.valueXp = Math.round((rolled.valueXp || 15) * mv.xpMult);
+      }
+
       this.wait.rolledCatch = rolled;
-      const fakeCount = this.computeFakeBiteCount(rolled.fish);
+      const rawFakeCount = this.computeFakeBiteCount(rolled.fish);
+      const fakeReduce = tackleRig?.fakeBiteReduction || 0;
+      const fakeCount = fakeReduce > 0 && rawFakeCount > 0 ? Math.max(0, Math.round(rawFakeCount * (1 - fakeReduce))) : rawFakeCount;
       this.wait.nibblesLeft = fakeCount;
       this.wait.nibblesTotal = fakeCount;
       this.wait.stage = 'approaching';
+
+      // Companion Pet alerts the player early when a Rare/Epic/Legendary/Boss/Mutant fish approaches!
+      const isSpecial =
+        Boolean(rolled.isBoss || rolled.variant) ||
+        ['rare', 'epic', 'legendary'].includes(String(rolled.fish?.rarity || '').toLowerCase());
+      if (pet && pet.id !== 'pet_none' && isSpecial) {
+        const alertMsg = rolled.variant
+          ? `${pet.icon} CÁ ĐỘT BIẾN ${MUTANT_VARIANTS[rolled.variant].name.toUpperCase()}!`
+          : rolled.isBoss
+          ? `${pet.icon} CẢNH BÁO THỦY QUÁI!`
+          : `${pet.icon} Cá hiếm đang tới!`;
+        this.petCue = { text: alertMsg, timer: 3.4, alertLevel: 1.0 };
+        events.onPetAlert?.(pet, rolled);
+      }
 
       // Create or hijack an underwater fish shadow matching this exact fish!
       const shadow = this._spawnStalkerShadow(rolled);

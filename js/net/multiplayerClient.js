@@ -483,6 +483,24 @@ export class MultiplayerClient {
         break;
       }
 
+      case 'raid_sync': {
+        this.raidBoss = msg.raidBoss || null;
+        this.cb.onRaidSync?.(this.raidBoss);
+        break;
+      }
+
+      case 'raid_victory': {
+        this.raidBoss = msg.raidBoss || null;
+        this.cb.onRaidVictory?.(msg);
+        break;
+      }
+
+      case 'bingo_sync': {
+        this.bingo = msg.bingo || null;
+        this.cb.onBingoSync?.(this.bingo);
+        break;
+      }
+
       default:
         break;
     }
@@ -607,6 +625,22 @@ export class MultiplayerClient {
 
   sendTradeAccept(tradeId) {
     return this._send({ type: 'trade_accept', tradeId });
+  }
+
+  sendRaidStart(raid) {
+    return this._send({ type: 'raid_start', raid });
+  }
+
+  sendRaidDamage(damage) {
+    return this._send({ type: 'raid_damage', damage });
+  }
+
+  sendBingoStart(bingo) {
+    return this._send({ type: 'bingo_start', bingo });
+  }
+
+  sendBingoUpdate(bingo) {
+    return this._send({ type: 'bingo_sync_update', bingo });
   }
 
   switchRoom(newRoomCode, zoneId, preferredSpot) {

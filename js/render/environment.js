@@ -1230,10 +1230,11 @@ export class EnvironmentRenderer {
       ctx.restore();
     }
 
-    if (zone.id === 'frozen_lake') {
+    if (zone.id === 'frozen_lake' || atmosphere.season === 'winter') {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      for (let i = 0; i < 70; i++) {
+      const count = zone.id === 'frozen_lake' ? 72 : 48;
+      for (let i = 0; i < count; i++) {
         const sp = 0.5 + (i % 5) * 0.22;
         const fx = (((i * 97.3) % 1000) / 1000) * width + Math.sin(this.time * 0.6 + i) * 18;
         const fy = ((this.time * 28 * sp + i * 53) % (height + 20)) - 10;
@@ -1242,6 +1243,79 @@ export class EnvironmentRenderer {
         ctx.arc(((fx % width) + width) % width, fy, 1 + (i % 3) * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    } else if (atmosphere.season === 'spring') {
+      // Fluttering pink sakura blossom petals drifting across the spring breeze!
+      ctx.save();
+      for (let i = 0; i < 28; i++) {
+        const sp = 0.65 + (i % 4) * 0.2;
+        const px = ((this.time * 32 * sp + i * 113.7) % (width + 80)) - 40;
+        const py = ((this.time * 22 * sp + i * 67.3) % (height + 40)) - 20;
+        const rot = this.time * 1.8 + i * 1.1;
+        ctx.save();
+        ctx.translate(px + Math.sin(this.time * 1.4 + i) * 16, py);
+        ctx.rotate(rot);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 224, 238, 0.82)' : 'rgba(251, 182, 206, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 4.8, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (atmosphere.season === 'autumn') {
+      // Spiralling golden & crimson maple leaves in the autumn breeze!
+      ctx.save();
+      const leafCols = ['rgba(245, 158, 11, 0.82)', 'rgba(234, 88, 12, 0.8)', 'rgba(220, 38, 38, 0.76)', 'rgba(250, 204, 21, 0.78)'];
+      for (let i = 0; i < 26; i++) {
+        const sp = 0.7 + (i % 4) * 0.22;
+        const lx = ((this.time * 38 * sp + i * 129.1) % (width + 90)) - 45;
+        const ly = ((this.time * 26 * sp + i * 71.9) % (height + 40)) - 20;
+        ctx.save();
+        ctx.translate(lx + Math.sin(this.time * 1.9 + i) * 20, ly);
+        ctx.rotate(this.time * 2.1 + i);
+        ctx.fillStyle = leafCols[i % leafCols.length];
+        ctx.beginPath();
+        ctx.moveTo(0, -5.5);
+        ctx.lineTo(4.2, 0);
+        ctx.lineTo(0, 5.5);
+        ctx.lineTo(-4.2, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (atmosphere.season === 'summer' && atmosphere.daylight > 0.55) {
+      // Shimmering warm golden summer sunmotes drifting lightly in the air
+      ctx.save();
+      for (let i = 0; i < 22; i++) {
+        const sx = (((i * 157.3) % 1000) / 1000) * width + Math.sin(this.time * 0.7 + i) * 22;
+        const sy = (((i * 89.7) % 1000) / 1000) * height * 0.65 + Math.cos(this.time * 0.9 + i) * 14;
+        const pulse = 0.28 + 0.35 * Math.sin(this.time * 2.4 + i * 1.5);
+        ctx.fillStyle = `rgba(255, 244, 178, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8 + (i % 2) * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Rare Cosmic Event overlays: Blood Moon crimson atmospheric veil or Aurora Surge luminous shimmer!
+    if (atmosphere.cosmicEvent === 'blood_moon') {
+      ctx.save();
+      const bm = ctx.createRadialGradient(width * 0.5, height * 0.25, width * 0.1, width * 0.5, height * 0.45, width * 0.75);
+      bm.addColorStop(0, 'rgba(244, 63, 94, 0.12)');
+      bm.addColorStop(1, 'rgba(88, 12, 28, 0.24)');
+      ctx.fillStyle = bm;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    } else if (atmosphere.cosmicEvent === 'aurora_surge') {
+      ctx.save();
+      const au = ctx.createLinearGradient(0, 0, width, height * 0.45);
+      au.addColorStop(0, 'rgba(16, 185, 129, 0.12)');
+      au.addColorStop(0.5, 'rgba(56, 189, 248, 0.1)');
+      au.addColorStop(1, 'rgba(168, 85, 247, 0.12)');
+      ctx.fillStyle = au;
+      ctx.fillRect(0, 0, width, height * 0.55);
       ctx.restore();
     }
 

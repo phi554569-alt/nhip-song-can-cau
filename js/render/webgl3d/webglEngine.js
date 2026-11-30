@@ -11,7 +11,8 @@
  */
 
 import { WATER_CONFIG } from '../../config/constants.js?v=21';
-import { Mat4, VERTEX_STRIDE, hexRgb } from './math3d.js?v=21';
+import { Mat4, MeshBuilder, VERTEX_STRIDE, hexRgb } from './math3d.js?v=21';
+import { appendAngler3D, appendBoat3D, appendCampExtras3D, appendCrabTraps3D, appendPet3D } from './models3d.js?v=21';
 import { getZoneDeckY, getZoneScene3D } from './zoneScenes3d.js?v=21';
 
 const SKY_VS = `
@@ -38,6 +39,8 @@ uniform float uTime;
 uniform float uCamYaw;
 uniform float uFlipped;
 uniform float uHorizonNdc;
+uniform float uBloodMoon;
+uniform float uAuroraSurge;
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -77,7 +80,20 @@ void main() {
 
   float halo = pow(sunDot, 9.0) * 0.44 + pow(sunDot, 72.0) * 0.55;
   float disc = smoothstep(0.9968, 0.9990, sunDot);
-  col += uSunColor * (halo * (1.0 - uCloudCover * 0.48) + disc * (1.0 - uRainIntensity * 0.85));
+  vec3 celestialTint = uBloodMoon > 0.5 ? vec3(1.0, 0.16, 0.22) : uSunColor;
+  float bloodDisc = uBloodMoon > 0.5 ? smoothstep(0.991, 0.996, sunDot) * 1.35 : 0.0;
+  col += celestialTint * (halo * (1.0 - uCloudCover * 0.48) + (disc + bloodDisc) * (1.0 - uRainIntensity * 0.85));
+
+  // Animated Aurora Borealis emerald-violet ribbons during Aurora Surge cosmic event!
+  if (uAuroraSurge > 0.05 && elev > 0.08) {
+    float ax = (vNdc.x + uCamYaw * 0.65) * 2.8;
+    float wave1 = sin(ax * 2.2 + uTime * 0.65) * 0.14 + sin(ax * 4.5 - uTime * 0.4) * 0.07;
+    float band1 = exp(-pow((elev - 0.44 - wave1) * 7.5, 2.0));
+    float band2 = exp(-pow((elev - 0.58 + wave1 * 0.8) * 6.2, 2.0));
+    float shimmer = 0.65 + 0.35 * sin(ax * 9.0 + uTime * 1.9);
+    vec3 aurCol = mix(vec3(0.12, 0.96, 0.68), vec3(0.56, 0.28, 0.98), smoothstep(0.32, 0.68, elev));
+    col += aurCol * (band1 * 0.62 + band2 * 0.42) * shimmer * uAuroraSurge * smoothstep(0.08, 0.24, elev);
+  }
 
   // Twinkling multi-tint night stars + faint Milky Way band
   if (uStarAlpha > 0.02 && elev > 0.07) {
@@ -178,11 +194,14 @@ void main() {
   ambient += vec3(0.12, 0.34, 0.38) * waterBounce * (0.24 + uDaylight * 0.42);
   vec3 direct = uSunColor * mix(ndl, wrapNdl, 0.35) * (0.20 + uDaylight * 0.88);
 
-  // Subtle sunlit silhouette rim light along ridges & treetops
+  // Subtle sunlit silhouette rim light + crisp Blinn-Phong glossy sheen + wet shoreline AO!
   float rim = pow(1.0 - max(0.0, dot(n, v)), 3.2) * (0.25 + 0.75 * max(0.0, dot(v, -l)));
   vec3 rimCol = uSunColor * rim * (0.14 + uDaylight * 0.24);
+  vec3 halfV = normalize(l + v);
+  float spec = pow(max(0.0, dot(n, halfV)), 34.0) * (0.12 + uDaylight * 0.22);
+  float waterAO = mix(0.76, 1.0, smoothstep(-0.08, 0.58, vWorldY));
 
-  vec3 lit = vColor * (ambient + direct) + rimCol;
+  vec3 lit = vColor * (ambient + direct) * waterAO + rimCol + uSunColor * spec;
 
   // Emissive objects (cabin windows, lanterns, lighthouse lamp, aurora) glow vividly at dusk & night!
   float glowBoost = mix(1.38, 0.92, uDaylight);
@@ -395,6 +414,11 @@ export class WebGL3DEngine {
     this.targetOrbitZoom = 1;
     this.waterCenterX = 0;
 
+    // v3.0 Ultra live 3D Boat & Hand anchor state
+    this.boatPos = { active: false, boatId: 'boat_none', x: 0, z: -4, heading: 0, speed: 0, anchored: true };
+    this.anglerHand3D = null;
+    this.using3DAngler = false;
+
     // Cached zone GPU buffers (zoneId -> { buffer, vertexCount, dynamicDraw })
     this.zoneBuffers = new Map();
     this.activeZoneId = null;
@@ -445,6 +469,8 @@ export class WebGL3DEngine {
       uCamYaw: gl.getUniformLocation(this.skyProg, 'uCamYaw'),
       uFlipped: gl.getUniformLocation(this.skyProg, 'uFlipped'),
       uHorizonNdc: gl.getUniformLocation(this.skyProg, 'uHorizonNdc'),
+      uBloodMoon: gl.getUniformLocation(this.skyProg, 'uBloodMoon'),
+      uAuroraSurge: gl.getUniformLocation(this.skyProg, 'uAuroraSurge'),
     };
 
     this.meshLoc = {
@@ -512,8 +538,9 @@ export class WebGL3DEngine {
       gl.STATIC_DRAW
     );
 
-    // Reusable dynamic geometry VBO
+    // Reusable dynamic geometry & 3D actor VBOs (angler, boats, pets, camp extras, crab traps)
     this.dynamicVBO = gl.createBuffer();
+    this.actorVBO = gl.createBuffer();
 
     // High-Res Planar Reflection FBO (1024 × 512 power-of-two = 4× crisper mirror water reflections!)
     this.reflW = 1024;
@@ -823,6 +850,12 @@ export class WebGL3DEngine {
     return { sx: ndcX * 0.5 + 0.5, sy: 0.5 - ndcY * 0.5, cw };
   }
 
+  /** Returns normalized screen coords (0..1) of the 3D Angler's right hand holding the fishing rod! */
+  getAnglerHandScreen() {
+    if (!this.anglerHand3D || !this.using3DAngler) return null;
+    return this.projectWorld(this.anglerHand3D[0], this.anglerHand3D[1], this.anglerHand3D[2]);
+  }
+
   /** Exposes smooth camera blend weights & water ratios so 2D overlays stay pixel-aligned with 3D world. */
   getCameraMetrics() {
     const orbitBlend = this.getOrbitBlend();
@@ -840,6 +873,8 @@ export class WebGL3DEngine {
       orbitZoom: this.orbitZoom,
       orbitBlend,
       sideFacing: Math.cos(this.orbitYaw) >= 0 ? 1 : -1,
+      using3DAngler: this.using3DAngler,
+      boatActive: Boolean(this.boatPos?.active),
     };
   }
 
@@ -890,10 +925,12 @@ export class WebGL3DEngine {
   /**
    * Renders the full 3D WebGL scene (Sky + Planar Water Reflection + 3D World + GPU Water + 3D Shore).
    */
-  render({ zone, atmosphere, waterSim, previewMode = false, previewTime = null }) {
+  render({ zone, atmosphere, waterSim, previewMode = false, previewTime = null, v3Scene = null }) {
     if (!this.available) return;
     const gl = this.gl;
     const t = previewTime !== null ? previewTime : this.time;
+    const boat = !previewMode && v3Scene?.boat?.active ? v3Scene.boat : null;
+    this.boatPos = boat || { active: false, boatId: 'boat_none', x: 0, z: -4, heading: 0, speed: 0, anchored: true };
 
     const skyTop = atmosphere.skyTopRgb.map((v) => v / 255);
     const skyHor = atmosphere.skyHorizonRgb.map((v) => v / 255);
@@ -932,28 +969,40 @@ export class WebGL3DEngine {
     const shakeX = !previewMode && this.camShake > 0.005 ? Math.sin(t * 48) * this.camShake : 0;
     const shakeY = !previewMode && this.camShake > 0.005 ? Math.cos(t * 41) * this.camShake * 0.6 : 0;
 
-    // 1) 3rd-person camera (behind angler, tracking walk along dock + peg viewpoint offset)
+    // 1) 3rd-person camera (behind angler OR smoothly following the 3D Boat out on the lake!)
     const pegX = previewMode ? 0 : this.spotWorldOffsetX;
-    const cam3X = previewMode ? 0 : pegX * 0.55 + this.anglerWorldX * 0.65 + this.camXOffset;
-    const cam3Y = 5.45;
-    const cam3Z = previewMode ? 12.2 : 12.2 + (this.anglerDepth - 0.35) * 1.1;
-    const tgt3X = previewMode ? 0 : pegX * 1.15 + this.anglerWorldX * 0.95 + this.camYawOffset * 1.65;
+    const cam3X = boat
+      ? boat.x - Math.sin(boat.heading || 0) * 8.2
+      : previewMode
+      ? 0
+      : pegX * 0.55 + this.anglerWorldX * 0.65 + this.camXOffset;
+    const cam3Y = boat ? 4.85 : 5.45;
+    const cam3Z = boat
+      ? boat.z + Math.cos(boat.heading || 0) * 8.2
+      : previewMode
+      ? 12.2
+      : 12.2 + (this.anglerDepth - 0.35) * 1.1;
+    const tgt3X = boat
+      ? boat.x + Math.sin(boat.heading || 0) * 32.0
+      : previewMode
+      ? 0
+      : pegX * 1.15 + this.anglerWorldX * 0.95 + this.camYawOffset * 1.65;
     const tgt3Y = -0.10;
-    const tgt3Z = -32.0;
+    const tgt3Z = boat ? boat.z - Math.cos(boat.heading || 0) * 32.0 : -32.0;
 
-    // 2) 1st-person camera (at angler's eye height right above the 3D dock/water edge!)
-    const cam1X = pegX * 0.55 + this.anglerWorldX;
-    const cam1Y = 2.75 + this.walkBob;
-    const cam1Z = 3.0 + this.anglerDepth * 2.4;
-    const tgt1X = pegX * 1.15 + this.anglerWorldX + this.camYawOffset * 3.8;
+    // 2) 1st-person camera (at angler's eye height right above the 3D dock OR boat bow!)
+    const cam1X = boat ? boat.x : pegX * 0.55 + this.anglerWorldX;
+    const cam1Y = boat ? 2.15 + Math.sin(t * 2.4) * 0.06 : 2.75 + this.walkBob;
+    const cam1Z = boat ? boat.z - 0.6 : 3.0 + this.anglerDepth * 2.4;
+    const tgt1X = boat ? boat.x + Math.sin(boat.heading || 0) * 44.0 : pegX * 1.15 + this.anglerWorldX + this.camYawOffset * 3.8;
     const tgt1Y = cam1Y - 6.61; // Calibrated for 54 deg FOV -> far water horizon at ~36.4% screen Y!
-    const tgt1Z = cam1Z - 44.0;
+    const tgt1Z = boat ? boat.z - Math.cos(boat.heading || 0) * 44.0 : cam1Z - 44.0;
 
     // 3) True 90-degree distant side camera with free 360° mouse-orbit + pitch tilt + dolly zoom!
-    //    At default (orbitYaw = 0, orbitPitch = 0, orbitZoom = 1):
+    //    At default (orbitYaw = 0, orbitPitch = 0, orbitZoom = 1, on shore):
     //    camAng = [baseX + 22.0, 7.4, baseZ], tgtAng = [baseX - 24.0, -0.6, baseZ] (bit-for-bit exact!).
-    const baseAngX = pegX * 0.55 + this.anglerWorldX * 0.35;
-    const baseAngZ = -7.2 + (this.anglerDepth - 0.35) * 1.1;
+    const baseAngX = boat ? boat.x : pegX * 0.55 + this.anglerWorldX * 0.35;
+    const baseAngZ = boat ? boat.z - 4.0 : -7.2 + (this.anglerDepth - 0.35) * 1.1;
     this.waterCenterX = baseAngX;
     const oYaw = previewMode ? 0 : this.orbitYaw;
     const oPitch = previewMode ? 0 : this.orbitPitch;
@@ -1030,6 +1079,86 @@ export class WebGL3DEngine {
       }
     }
 
+    const show3DTent = !previewMode && wAng >= 0.48 && zoneGPU.tentBuffer && zoneGPU.tentVertexCount > 0;
+    const show3DAngler = !previewMode && (wAng >= 0.48 || Boolean(boat)) && wFp < 0.5;
+    this.using3DAngler = Boolean(show3DAngler && v3Scene);
+    this.anglerHand3D = null;
+
+    // Build dynamic 3D actor mesh (True 3D Angler, 3D Boat/Kayak/Motorboat, 3D Pet, 3D Camp Upgrades, 3D Crab Traps!)
+    let actorVerts = 0;
+    if (!previewMode && v3Scene) {
+      const amb = new MeshBuilder();
+      const deckY = zoneGPU.deckY ?? getZoneDeckY(zone.id);
+      if (show3DTent && v3Scene.camp) {
+        appendCampExtras3D(amb, {
+          zoneId: zone.id,
+          camp: v3Scene.camp,
+          time: t,
+          radioActive: Boolean(v3Scene.radioActive),
+        });
+      }
+      if (Array.isArray(v3Scene.traps) && v3Scene.traps.length > 0) {
+        appendCrabTraps3D(amb, v3Scene.traps, t);
+      }
+      let angX = this.anglerWorldX;
+      let angY = deckY;
+      let angZ = 4.9 + (this.anglerDepth - 0.35) * 2.4;
+      let angRotY = 0;
+      let seated = Boolean(v3Scene.anglerSeated);
+      if (boat) {
+        const seatY = appendBoat3D(amb, {
+          boatId: boat.boatId,
+          x: boat.x,
+          z: boat.z,
+          heading: boat.heading || 0,
+          time: t,
+          speed: boat.speed || 0,
+          anchored: Boolean(boat.anchored),
+        });
+        angX = boat.x;
+        angY = seatY - 0.38;
+        angZ = boat.z;
+        angRotY = boat.heading || 0;
+        seated = true;
+      }
+      if (v3Scene.petId && v3Scene.petId !== 'pet_none' && wFp < 0.5) {
+        const petX = boat ? boat.x + Math.cos(boat.heading || 0) * 0.45 : 1.52;
+        const petY = boat ? angY + 0.36 : deckY;
+        const petZ = boat ? boat.z - Math.cos(boat.heading || 0) * 1.15 : 4.65;
+        appendPet3D(amb, {
+          petId: v3Scene.petId,
+          x: petX,
+          y: petY,
+          z: petZ,
+          rotY: boat ? boat.heading || 0 : -0.35,
+          time: t,
+          alertLevel: v3Scene.petAlert || 0,
+        });
+      }
+      if (show3DAngler) {
+        this.anglerHand3D = appendAngler3D(amb, {
+          x: angX,
+          y: angY,
+          z: angZ,
+          rotY: angRotY,
+          seated,
+          lean: v3Scene.anglerLean || 0,
+          walkPhase: v3Scene.walkPhase || 0,
+          moving: Boolean(v3Scene.moving && !boat),
+          hooksetArc: v3Scene.hooksetArc || 0,
+          wardrobe: v3Scene.wardrobe || {},
+          zoneId: zone.id,
+          rainIntensity: atmosphere.rainIntensity || 0,
+        });
+      }
+      const actorData = amb.toFloat32Array();
+      actorVerts = actorData.length / VERTEX_STRIDE;
+      if (actorVerts > 0 && this.actorVBO) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.actorVBO);
+        gl.bufferData(gl.ARRAY_BUFFER, actorData, gl.DYNAMIC_DRAW);
+      }
+    }
+
     const common = {
       skyTop,
       skyHor,
@@ -1040,6 +1169,8 @@ export class WebGL3DEngine {
       cloudCover: atmosphere.cloudCover ?? 0.3,
       rainIntensity: atmosphere.rainIntensity || 0,
       waveBoost: atmosphere.waveBoost || 0,
+      bloodMoon: atmosphere.cosmicEvent === 'blood_moon' ? 1.0 : 0.0,
+      auroraSurge: atmosphere.cosmicEvent === 'aurora_surge' ? 1.0 : 0.0,
       camPos: [camX, camY, camZ],
       time: t,
       camYaw: previewMode ? 0 : this.camYawOffset + yawRad * 0.85,
@@ -1052,8 +1183,6 @@ export class WebGL3DEngine {
       fogDensity: zone.id === 'mangrove_swamp' ? 0.0092 : zone.id === 'deep_ocean' ? 0.0066 : 0.0074,
     };
 
-    const show3DTent = !previewMode && wAng >= 0.48 && zoneGPU.tentBuffer && zoneGPU.tentVertexCount > 0;
-
     // -----------------------------------------------------------------------
     // PASS 1: Render Planar Reflection (mirrored across y = 0) into FBO
     // -----------------------------------------------------------------------
@@ -1065,6 +1194,9 @@ export class WebGL3DEngine {
     this._drawMeshBuffer(zoneGPU.buffer, zoneGPU.vertexCount, this.reflVpMat, common, true);
     if (show3DTent) {
       this._drawMeshBuffer(zoneGPU.tentBuffer, zoneGPU.tentVertexCount, this.reflVpMat, common, true);
+    }
+    if (actorVerts > 0 && this.actorVBO) {
+      this._drawMeshBuffer(this.actorVBO, actorVerts, this.reflVpMat, common, true);
     }
     if (dynVerts > 0) {
       this._drawMeshBuffer(this.dynamicVBO, dynVerts, this.reflVpMat, common, true);
@@ -1079,10 +1211,13 @@ export class WebGL3DEngine {
 
     this._drawSky(common, false);
 
-    // Draw all 3D landmarks, mountains, cabins, lighthouse, bridges, trees & foreground dock
+    // Draw all 3D landmarks, mountains, cabins, lighthouse, bridges, trees, camp, boat, pet & 3D angler!
     this._drawMeshBuffer(zoneGPU.buffer, zoneGPU.vertexCount, this.vpMat, common, false);
     if (show3DTent) {
       this._drawMeshBuffer(zoneGPU.tentBuffer, zoneGPU.tentVertexCount, this.vpMat, common, false);
+    }
+    if (actorVerts > 0 && this.actorVBO) {
+      this._drawMeshBuffer(this.actorVBO, actorVerts, this.vpMat, common, false);
     }
     if (dynVerts > 0) {
       this._drawMeshBuffer(this.dynamicVBO, dynVerts, this.vpMat, common, false);
@@ -1120,6 +1255,8 @@ export class WebGL3DEngine {
     gl.uniform1f(this.skyLoc.uCamYaw, c.camYaw);
     gl.uniform1f(this.skyLoc.uFlipped, flipped ? 1.0 : 0.0);
     gl.uniform1f(this.skyLoc.uHorizonNdc, c.horizonNdc);
+    if (this.skyLoc.uBloodMoon) gl.uniform1f(this.skyLoc.uBloodMoon, c.bloodMoon || 0);
+    if (this.skyLoc.uAuroraSurge) gl.uniform1f(this.skyLoc.uAuroraSurge, c.auroraSurge || 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.enable(gl.DEPTH_TEST);

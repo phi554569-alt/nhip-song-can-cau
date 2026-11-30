@@ -37,6 +37,7 @@ import { HubView } from './hubView.js?v=21';
 import { InventoryView } from './inventoryView.js?v=21';
 import { MultiplayerView } from './multiplayerView.js?v=21';
 import { SpotLotteryView } from './spotLotteryView.js?v=21';
+import { COSMIC_EVENTS, MUTANT_VARIANTS, RADIO_STATIONS, SEASON_BY_ID } from '../core/v3Systems.js?v=21';
 
 function formatNum(n) {
   return Math.round(n).toLocaleString('vi-VN');
@@ -83,6 +84,20 @@ export class UIManager {
       onEquipTitle: (id) => this.actions.onEquipTitle?.(id),
       onClaimAchievement: (id) => this.actions.onClaimAchievement?.(id),
       onEquipRodSkin: (id) => this.actions.onEquipRodSkin?.(id),
+      onFeedAquarium: (tid) => this.actions.onFeedAquarium?.(tid),
+      onClaimAquariumIncome: () => this.actions.onClaimAquariumIncome?.(),
+      onSelectTank: (tid) => this.actions.onSelectTank?.(tid),
+      onUnlockTank: (tid) => this.actions.onUnlockTank?.(tid),
+      onBuyTankDecor: (tid, did) => this.actions.onBuyTankDecor?.(tid, did),
+      onSelectOrBuyBoat: (id) => this.actions.onSelectOrBuyBoat?.(id),
+      onSelectOrBuyPet: (id) => this.actions.onSelectOrBuyPet?.(id),
+      onFeedPet: (id) => this.actions.onFeedPet?.(id),
+      onSelectOrBuyWardrobe: (cat, id) => this.actions.onSelectOrBuyWardrobe?.(cat, id),
+      onSelectOrBuyCampTent: (id) => this.actions.onSelectOrBuyCampTent?.(id),
+      onToggleOrBuyCampExtra: (id) => this.actions.onToggleOrBuyCampExtra?.(id),
+      onSelectOrBuyTackle: (cat, id) => this.actions.onSelectOrBuyTackle?.(cat, id),
+      onSelectOrBuyTrap: (id) => this.actions.onSelectOrBuyTrap?.(id),
+      onClaimStory: (zid) => this.actions.onClaimStory?.(zid),
     });
     this.spotLottery = new SpotLotteryView(this.el, {
       onTickSound: (p) => this.actions.onLotteryTick?.(p),
@@ -106,6 +121,8 @@ export class UIManager {
       onSendGift: (id, name) => this.actions.onSendGift?.(id, name),
       onViewAquarium: (id, name) => this.actions.onViewAquarium?.(id, name),
       onViewOwnAquarium: () => this.actions.onViewOwnAquarium?.(),
+      onStartRaid: () => this.actions.onStartRaid?.(),
+      onStartBingo: () => this.actions.onStartBingo?.(),
     });
     this._bindUIEvents();
     this._initHudLayoutObserver();
@@ -141,6 +158,8 @@ export class UIManager {
     const $ = (id) => document.getElementById(id);
     this.el = {
       gameRoot: $('game-root'),
+      bg3dCanvas: $('bg-3d-canvas'),
+      gameCanvas: $('game-canvas'),
       hudTop: $('hud-top'),
       hudBottom: $('hud-bottom'),
       hudCenterBanners: $('hud-center-banners'),
@@ -179,6 +198,27 @@ export class UIManager {
       sonarCanvas: $('sonar-canvas'),
       btnSonarClose: $('btn-sonar-close'),
       sonarStatus: $('sonar-status'),
+      underwaterCamPanel: $('underwater-cam-panel'),
+      underwaterCamCanvas: $('underwater-cam-canvas'),
+      underwaterCamStatus: $('underwater-cam-status'),
+      btnUcamClose: $('btn-ucam-close'),
+      btnUcam: $('btn-ucam'),
+      btnPhoto: $('btn-photo'),
+      btnBoat: $('btn-boat'),
+      btnAnchor: $('btn-anchor'),
+      btnTrap: $('btn-trap'),
+      btnSquidLamp: $('btn-squid-lamp'),
+      btnRadio: $('btn-radio'),
+      photoOverlay: $('photo-mode-overlay'),
+      photoVignetteEl: $('photo-vignette'),
+      photoFlash: $('photo-flash'),
+      photoFilterBar: $('photo-filter-bar'),
+      photoZoomSlider: $('photo-zoom-slider'),
+      photoVignetteToggle: $('photo-vignette-toggle'),
+      photoWatermarkToggle: $('photo-watermark-toggle'),
+      btnPhotoCapture: $('btn-photo-capture'),
+      btnPhotoResetAngle: $('btn-photo-reset-angle'),
+      btnPhotoClose: $('btn-photo-close'),
       btnHeadlamp: $('btn-headlamp'),
       muteIcon: $('mute-icon'),
       contextHint: $('context-hint'),
@@ -293,8 +333,14 @@ export class UIManager {
       mpPaneChat: $('mp-pane-chat'),
       mpPaneRank: $('mp-pane-rank'),
       mpPaneTourn: $('mp-pane-tourn'),
+      mpPaneRaid: $('mp-pane-raid'),
       mpPaneTrade: $('mp-pane-trade'),
       mpPaneRoom: $('mp-pane-room'),
+      mpRaidStatus: $('mp-raid-status'),
+      btnMpStartRaid: $('btn-mp-start-raid'),
+      mpBingoStatus: $('mp-bingo-status'),
+      mpBingoGrid: $('mp-bingo-grid'),
+      btnMpStartBingo: $('btn-mp-start-bingo'),
       mpEventBox: $('mp-event-box'),
       mpEventInfo: $('mp-event-info'),
       btnMpTriggerEvent: $('btn-mp-trigger-event'),
@@ -339,6 +385,25 @@ export class UIManager {
       hubPaneQuests: $('hub-pane-quests'),
       hubPaneAquarium: $('hub-pane-aquarium'),
       hubPaneSkills: $('hub-pane-skills'),
+      hubPaneCamp: $('hub-pane-camp'),
+      hubPaneTackle: $('hub-pane-tackle'),
+      hubPaneStory: $('hub-pane-story'),
+      hubBoatsGrid: $('hub-boats-grid'),
+      hubPetsGrid: $('hub-pets-grid'),
+      hubWardrobeGrid: $('hub-wardrobe-grid'),
+      hubCampGrid: $('hub-camp-grid'),
+      hubTackleSummary: $('hub-tackle-summary'),
+      hubHooksGrid: $('hub-hooks-grid'),
+      hubSinkersGrid: $('hub-sinkers-grid'),
+      hubLeadersGrid: $('hub-leaders-grid'),
+      hubTrapsGrid: $('hub-traps-grid'),
+      hubStorySummary: $('hub-story-summary'),
+      hubStoryGrid: $('hub-story-grid'),
+      hubAqTanks: $('hub-aq-tanks'),
+      hubAqIncomeBar: $('hub-aq-income-bar'),
+      hubAqDecors: $('hub-aq-decors'),
+      btnHubAqFeed: $('btn-hub-aq-feed'),
+      btnHubAqClaim: $('btn-hub-aq-claim'),
       hubRelicBar: $('hub-relic-bar'),
       hubGrillList: $('hub-grill-list'),
       hubCraftGrid: $('hub-craft-grid'),
@@ -466,6 +531,17 @@ export class UIManager {
     this.el.btnOrbitReset?.addEventListener('click', () => a.onOrbitReset?.());
     this.el.btnSonar?.addEventListener('click', () => a.onToggleSonar?.());
     this.el.btnSonarClose?.addEventListener('click', () => a.onToggleSonar?.());
+    this.el.btnUcam?.addEventListener('click', () => a.onToggleUnderwaterCam?.());
+    this.el.btnUcamClose?.addEventListener('click', () => a.onToggleUnderwaterCam?.());
+    this.el.btnPhoto?.addEventListener('click', () => a.onTogglePhotoMode?.());
+    this.el.btnBoat?.addEventListener('click', () => a.onToggleBoat?.());
+    this.el.btnAnchor?.addEventListener('click', () => a.onToggleAnchor?.());
+    this.el.btnTrap?.addEventListener('click', () => a.onTrapAction?.());
+    this.el.btnSquidLamp?.addEventListener('click', () => a.onToggleSquidLamp?.());
+    this.el.btnRadio?.addEventListener('click', () => a.onCycleRadio?.());
+    document.querySelectorAll('[data-season-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => a.onApplySeasonPreset?.(btn.dataset.seasonPreset));
+    });
     this.el.btnStandRod?.addEventListener('click', () => a.onStandRodAction?.());
     this.el.btnCampfireQuick?.addEventListener('click', () => a.onOpenCampfire?.());
     this.el.btnSwapAccept?.addEventListener('click', () => a.onRespondSwap?.(true));
@@ -613,6 +689,7 @@ export class UIManager {
     this.el.hudCenterBanners?.classList.toggle('hidden', overlayActive);
     this.el.anglerPanel.classList.toggle('hidden', overlayActive);
     this.el.sonarPanel?.classList.toggle('hidden', overlayActive || !save?.settings?.sonarOpen);
+    this.el.underwaterCamPanel?.classList.toggle('hidden', overlayActive || !save?.settings?.underwaterCam);
     this.el.hudBottom.classList.toggle('hidden', overlayActive);
     this.el.hudChatBox?.classList.toggle('hidden', overlayActive);
     const isCoarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
@@ -691,7 +768,10 @@ export class UIManager {
     }
     this.el.hudWeatherIcon.textContent = weather.id === 'clear' ? period.icon : weather.icon;
     this.el.hudClock.textContent = timeWeather.getFormattedClock();
-    this.el.hudWeatherLabel.textContent = `${weather.label}${weather.shortTag ? ` (${weather.shortTag})` : ''}`;
+    const sMeta = SEASON_BY_ID[timeWeather.season] || null;
+    const cMeta = timeWeather.cosmicEvent && timeWeather.cosmicEvent !== 'none' ? COSMIC_EVENTS[timeWeather.cosmicEvent] : null;
+    const seasonTag = cMeta ? `${cMeta.icon} ${cMeta.name}` : sMeta ? `${sMeta.icon} ${sMeta.name}` : '';
+    this.el.hudWeatherLabel.textContent = `${seasonTag ? `${seasonTag} · ` : ''}${weather.label}${weather.shortTag ? ` (${weather.shortTag})` : ''}`;
     if (this.el.hudTimePill) {
       this.el.hudTimePill.title = `${period.label} · ${weather.label}${weather.biteTag ? ` (${weather.biteTag})` : ''}`;
     }
@@ -721,7 +801,39 @@ export class UIManager {
     }
     if (this.el.toggleHeadlamp) this.el.toggleHeadlamp.checked = save.settings.headlamp !== false;
     if (this.el.toggleDpad) this.el.toggleDpad.checked = Boolean(save.settings.touchDpad);
+    this.updateV3HUD(save);
     this.syncHudLayout();
+  }
+
+  updateV3HUD(save, boatState = null) {
+    if (!save) return;
+    if (this.el.btnUcam) {
+      this.el.btnUcam.classList.toggle('active', Boolean(save.settings?.underwaterCam));
+    }
+    if (this.el.btnSquidLamp) {
+      this.el.btnSquidLamp.classList.toggle('active', Boolean(save.settings?.squidLamp));
+    }
+    if (this.el.btnRadio) {
+      const st = RADIO_STATIONS.find((r) => r.id === (save.settings?.radioStation || 'off')) || RADIO_STATIONS[0];
+      this.el.btnRadio.classList.toggle('active', st.id !== 'off');
+      this.el.btnRadio.textContent = st.id === 'off' ? '📻 Radio (9)' : `${st.icon} ${st.name.split(' ')[0]} (9)`;
+    }
+    if (this.el.btnTrap) {
+      const slots = (save.traps?.slots || []).filter((s) => s.zoneId === save.currentZone);
+      const readyCnt = slots.filter((s) => Boolean(s.readyCatch)).length;
+      this.el.btnTrap.classList.toggle('ready', readyCnt > 0);
+      this.el.btnTrap.classList.toggle('active', slots.length > 0 && readyCnt === 0);
+      this.el.btnTrap.textContent = readyCnt > 0 ? `🦀 Kéo Lồng! (${readyCnt})` : `🦀 Lồng ${slots.length}/3 (7)`;
+    }
+    if (this.el.btnBoat && boatState !== null) {
+      this.el.btnBoat.classList.toggle('active', Boolean(boatState.active));
+      this.el.btnBoat.textContent = boatState.active ? '🪵 Cập bờ (6)' : '🚣 Thuyền (6)';
+      if (this.el.btnAnchor) {
+        this.el.btnAnchor.classList.toggle('hidden', !boatState.active);
+        this.el.btnAnchor.classList.toggle('active', !boatState.anchored);
+        this.el.btnAnchor.textContent = boatState.anchored ? '⚓ Đang neo' : '🚤 Tự lái';
+      }
+    }
   }
 
   /**
@@ -913,8 +1025,18 @@ export class UIManager {
       tBadge.textContent = '🧰 KHO BÁU ĐÁY HỒ';
       this.el.catchBadges.appendChild(tBadge);
 
-      renderFishPortrait(this.el.catchCanvas, fish, { undiscovered: false });
-      this.el.catchTitle.textContent = fish.name;
+      if (catchResult.variant && MUTANT_VARIANTS[catchResult.variant]) {
+        const mv = MUTANT_VARIANTS[catchResult.variant];
+        const mb = document.createElement('span');
+        mb.className = 'badge-pill badge-record';
+        mb.textContent = `${mv.badge} ×${mv.valueMult}`;
+        mb.style.borderColor = mv.color;
+        this.el.catchBadges.appendChild(mb);
+      }
+
+      renderFishPortrait(this.el.catchCanvas, fish, { undiscovered: false, variant: catchResult.variant || null });
+      const mvTitle = catchResult.variant && MUTANT_VARIANTS[catchResult.variant] ? `${MUTANT_VARIANTS[catchResult.variant].icon} ` : '';
+      this.el.catchTitle.textContent = `${mvTitle}${fish.name}`;
       this.el.catchTitle.style.color = '#fde047';
       this.el.catchSubtitle.textContent = fish.englishName;
       this.el.catchMetrics.innerHTML = `
@@ -980,8 +1102,18 @@ export class UIManager {
         this.el.catchBadges.appendChild(b);
       }
 
-      renderFishPortrait(this.el.catchCanvas, fish, { undiscovered: false });
-      this.el.catchTitle.textContent = fish.name;
+      if (catchResult.variant && MUTANT_VARIANTS[catchResult.variant]) {
+        const mv = MUTANT_VARIANTS[catchResult.variant];
+        const mb = document.createElement('span');
+        mb.className = 'badge-pill badge-record';
+        mb.textContent = `${mv.badge} ×${mv.valueMult}`;
+        mb.style.borderColor = mv.color;
+        this.el.catchBadges.appendChild(mb);
+      }
+
+      renderFishPortrait(this.el.catchCanvas, fish, { undiscovered: false, variant: catchResult.variant || null });
+      const mvTitle = catchResult.variant && MUTANT_VARIANTS[catchResult.variant] ? `${MUTANT_VARIANTS[catchResult.variant].icon} ` : '';
+      this.el.catchTitle.textContent = `${mvTitle}${fish.name}`;
       this.el.catchTitle.style.color = rarity.color;
       this.el.catchSubtitle.textContent = `${fish.englishName} · ${fish.rarity}`;
 
