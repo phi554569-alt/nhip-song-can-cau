@@ -224,7 +224,7 @@ export function sellAllKeepnet(save, timeHours = 8, marketSeed = 1) {
 export function addFishToAquarium(save, spec) {
   if (!Array.isArray(save.aquarium)) save.aquarium = [];
   if (save.aquarium.length >= AQUARIUM_MAX) {
-    return { ok: false, reason: `Bể cá đã đầy (${AQUARIUM_MAX}/${AQUARIUM_MAX})! Hãy thả bớt 1 con trong Bể cá.` };
+    return { ok: false, reason: `Bể cá đã đầy (${AQUARIUM_MAX}/${AQUARIUM_MAX})! Hãy bán, ăn hoặc thả bớt 1 con trong Bể cá.` };
   }
   const fishId = spec.fishId || spec.fish?.id;
   const fish = lookupSpecies(fishId);
@@ -236,6 +236,7 @@ export function addFishToAquarium(save, spec) {
     rarity: fish.rarity,
     sizeCm: spec.sizeCm,
     weightKg: spec.weightKg,
+    valueCoins: Math.max(1, Math.round(Number(spec.valueCoins) || fish.baseValue || 10)),
     isTrophy: Boolean(spec.isTrophy),
     addedAt: Date.now(),
   };
@@ -251,6 +252,17 @@ export function moveKeepnetToAquarium(save, uid) {
   if (!res.ok) return res;
   save.keepnet.splice(idx, 1);
   return res;
+}
+
+export function sellAquariumItem(save, uid, timeHours = 8, marketSeed = 1) {
+  if (!Array.isArray(save.aquarium)) return { ok: false, coins: 0 };
+  const idx = save.aquarium.findIndex((e) => e.uid === uid);
+  if (idx < 0) return { ok: false, coins: 0 };
+  const [entry] = save.aquarium.splice(idx, 1);
+  const quote = getMarketPrice(entry, save, timeHours, marketSeed);
+  save.coins += quote.price;
+  save.stats.totalCoinsEarned = (save.stats.totalCoinsEarned || 0) + quote.price;
+  return { ok: true, entry, coins: quote.price, pct: quote.pct };
 }
 
 export function removeFishFromAquarium(save, uid) {

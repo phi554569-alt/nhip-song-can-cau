@@ -20,6 +20,7 @@ import {
   claimAchievement,
   craftBaitRecipe,
   createWorldEvent,
+  eatFishFromAquarium,
   grillFishFromKeepnet,
   openTreasureReward,
   syncAchievements,
@@ -43,6 +44,7 @@ import {
   repairGear,
   rerollDailyQuests,
   sellAllKeepnet,
+  sellAquariumItem,
   sellKeepnetItem,
   syncUnlockedTitles,
   upgradeSkill,
@@ -150,6 +152,8 @@ class FishingGame {
       onSellAllKeepnet: () => this.sellAllKeepnetFish(),
       onSellKeepnetOne: (uid) => this.sellOneKeepnetFish(uid),
       onMoveToAquarium: (uid) => this.moveKeepnetFishToAquarium(uid),
+      onSellAquariumFish: (uid) => this.sellAquariumSpecimen(uid),
+      onEatAquariumFish: (uid) => this.eatAquariumSpecimen(uid),
       onRemoveAquariumFish: (uid) => this.removeAquariumSpecimen(uid),
       onGrillFish: (uid) => this.grillKeepnetFish(uid),
       onCraftBait: (recipeId) => this.craftSpecialBait(recipeId),
@@ -1092,12 +1096,43 @@ class FishingGame {
     this.ui.showToast(`🐠 Đã chuyển ${res.entry.name} vào Bể cá trưng bày!`, 'gold', 2400);
   }
 
+  sellAquariumSpecimen(uid) {
+    const res = sellAquariumItem(this.save, uid, this.timeWeather.hours, this.mp?.world?.marketSeed || 1);
+    if (!res.ok) return;
+    this.sound.playPurchase();
+    this._advanceAndNotifyQuests('market_sell');
+    this._checkTitleUnlocks();
+    this._checkAchievements();
+    this.mp?.sendAquariumSync(this.save.aquarium);
+    this._persistSave();
+    this.ui.renderHub(this.save, this.timeWeather, this.mp?.world?.marketSeed || 1, this.mp?.bossFirstKills || {});
+    this.ui.updateHUD(this.save, this.timeWeather);
+    this.ui.showToast(`🪙 Đã bán ${res.entry.name} từ Bể cá nhận +${res.coins} xu!`, 'gold', 2400);
+  }
+
+  eatAquariumSpecimen(uid) {
+    const res = eatFishFromAquarium(this.save, uid);
+    if (!res.ok) {
+      this.ui.showToast(res.reason, 'warn', 2600);
+      return;
+    }
+    this.physics.campfireTimer = 6.0;
+    this.sound.playCampfireSizzle();
+    this.gear = this._computeGear();
+    this._checkAchievements();
+    this.mp?.sendAquariumSync(this.save.aquarium);
+    this._persistSave();
+    this.ui.renderHub(this.save, this.timeWeather, this.mp?.world?.marketSeed || 1, this.mp?.bossFirstKills || {});
+    this._pushStatusHUD();
+    this.ui.showToast(`🔥 Đã nướng ăn ${res.entry.name} từ Bể cá! (🍙+${res.hungerGain} · ⚡+${res.energyGain})`, 'gold', 3000);
+  }
+
   removeAquariumSpecimen(uid) {
     if (!removeFishFromAquarium(this.save, uid)) return;
     this.sound.playClick();
     this.mp?.sendAquariumSync(this.save.aquarium);
     this._persistSave();
-    this.ui.renderHub(this.save, this.timeWeather, this.mp?.world?.marketSeed || 1);
+    this.ui.renderHub(this.save, this.timeWeather, this.mp?.world?.marketSeed || 1, this.mp?.bossFirstKills || {});
     this.ui.showToast('🌊 Đã thả cá ra khỏi Bể trưng bày.', 'normal', 2000);
   }
 
@@ -2263,6 +2298,7 @@ class FishingGame {
           onSplash: (intensity) => this.sound.playSplash(intensity),
         });
         if (landed) {
+          this.input.clearHeldInputs();
           this.fsm.transition(GAME_STATES.WAITING);
         }
         break;

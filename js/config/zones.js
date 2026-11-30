@@ -48,7 +48,7 @@ export const ZONES = [
     englishName: 'River Bend',
     subtitle: 'Cầu đá cổ, hàng liễu rủ & lá thu trôi',
     description:
-      'Dòng sông mùa thu uốn quanh cây cầu đá dưới rặng liễu rủ. Dòng chảy nhẹ cuốn phao trôi ngang, ẩn giấu cá hồi vân, cá lăng và cá tầm đáy sông.',
+      'Dòng sông mùa thu uốn quanh cây cầu đá dưới rặng liễu rủ. Làn nước chảy êm ẩn giấu cá hồi vân, cá lăng và cá tầm đáy sông.',
     unlockLevel: 1, unlockCost: 0, maxDepthMeters: 16,
     currentFlow: 18.0, waveChoppiness: 0.35,
     ambientType: 'river', propStyle: 'autumn_leaves', shoreStyle: 'stone_bank', horizonStyle: 'willow_hills',

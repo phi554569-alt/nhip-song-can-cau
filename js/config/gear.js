@@ -268,7 +268,7 @@ export const FLOAT_ITEMS = [
   },
   {
     id: 'float_storm_pro', icon: '⚓', name: 'Phao Chống Sóng Đại Dương', cost: 3200, tag: 'Chống sóng',
-    description: 'Đầu nặng ổn định sóng biển & dòng chảy (giảm 70% trôi/lắc) + LED xanh lam sáng rõ!',
+    description: 'Đầu nặng ổn định sóng lớn & gió biển (giảm 72% rung lắc phao) + LED xanh lam sáng rõ!',
     topColor: '#0284c7', bottomColor: '#e0f2fe', glowColor: '#38bdf8',
     nibbleSense: true, hookBonus: 0.28, waveDamp: 0.28, currentDamp: 0.32, nightBiteMult: 1.18, nightRarityBoost: 1.25,
     zoneBonus: { coastal_pier: { nightRarityBoost: 1.15 }, deep_ocean: { nightRarityBoost: 1.2 }, river_bend: { currentDamp: 0.5 } },

@@ -628,6 +628,15 @@ export function checkCraftRecipe(save, rec) {
   };
 }
 
+/** Computes hunger & energy restored when grilling/eating a fish of a given weight. */
+export function getFishMealStats(weightKg) {
+  const w = Math.max(0.2, Number(weightKg) || 0.5);
+  return {
+    hungerGain: Math.min(75, Math.round(32 + Math.log10(w + 1) * 38)),
+    energyGain: Math.min(55, Math.round(22 + Math.log10(w + 1) * 28)),
+  };
+}
+
 /** Grills a fish from the player's Keepnet over the lakeside campfire to restore hunger & energy! */
 export function grillFishFromKeepnet(save, uid = null) {
   const list = save.keepnet || [];
@@ -638,9 +647,24 @@ export function grillFishFromKeepnet(save, uid = null) {
   if (idx < 0) idx = 0;
   const [entry] = list.splice(idx, 1);
 
-  const w = Math.max(0.2, Number(entry.weightKg) || 0.5);
-  const hungerGain = Math.min(75, Math.round(32 + Math.log10(w + 1) * 38));
-  const energyGain = Math.min(55, Math.round(22 + Math.log10(w + 1) * 28));
+  const { hungerGain, energyGain } = getFishMealStats(entry.weightKg);
+  save.angler.hunger = Math.min(100, (save.angler.hunger || 0) + hungerGain);
+  save.angler.energy = Math.min(100, (save.angler.energy || 0) + energyGain);
+  save.stats.craftedCount = (save.stats.craftedCount || 0) + 1;
+  return { ok: true, entry, hungerGain, energyGain };
+}
+
+/** Grills/eats a fish directly from the player's Personal Aquarium to restore hunger & energy! */
+export function eatFishFromAquarium(save, uid = null) {
+  const list = save.aquarium || [];
+  if (list.length === 0) {
+    return { ok: false, reason: 'Bể cá đang trống! Hãy đưa cá vào bể để trưng bày, bán hoặc nướng ăn.' };
+  }
+  let idx = uid ? list.findIndex((x) => x.uid === uid) : 0;
+  if (idx < 0) return { ok: false, reason: 'Không tìm thấy con cá này trong bể!' };
+  const [entry] = list.splice(idx, 1);
+
+  const { hungerGain, energyGain } = getFishMealStats(entry.weightKg);
   save.angler.hunger = Math.min(100, (save.angler.hunger || 0) + hungerGain);
   save.angler.energy = Math.min(100, (save.angler.energy || 0) + energyGain);
   save.stats.craftedCount = (save.stats.craftedCount || 0) + 1;

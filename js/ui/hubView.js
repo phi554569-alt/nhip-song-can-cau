@@ -18,6 +18,7 @@ import {
   RELIC_SHARDS_NEEDED,
   ROD_SKINS,
   checkCraftRecipe,
+  getFishMealStats,
   hasClaimableAchievements,
   syncAchievements,
 } from '../core/expansionSystems.js?v=21';
@@ -120,7 +121,7 @@ export class HubView {
     else if (this.activeTab === 'craft') this._renderCraft(save);
     else if (this.activeTab === 'bosses') this._renderBosses(save, bossFirstKills);
     else if (this.activeTab === 'quests') this._renderQuests(save, quests);
-    else if (this.activeTab === 'aquarium') this._renderAquarium(save);
+    else if (this.activeTab === 'aquarium') this._renderAquarium(save, timeHours, marketSeed);
     else this._renderSkills(save);
   }
 
@@ -154,7 +155,8 @@ export class HubView {
     if (!grid) return;
     grid.innerHTML = '';
 
-    if (list.length === 0) {
+    const aqList = save.aquarium || [];
+    if (list.length === 0 && aqList.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'mp-empty';
       empty.textContent = 'Rọng giữ cá đang trống. Khi câu được cá, hãy bấm "🧺 Cho vào rọng" để chờ giá Chợ cá lên cao hoặc đưa vào Bể cá!';
@@ -162,8 +164,14 @@ export class HubView {
       return;
     }
 
+    if (list.length === 0) {
+      const emptyKeep = document.createElement('div');
+      emptyKeep.className = 'mp-empty hub-market-subhead';
+      emptyKeep.textContent = 'Rọng giữ cá đang trống — bạn vẫn có thể bán hoặc nướng ăn cá đang trưng trong Bể cá bên dưới.';
+      grid.appendChild(emptyKeep);
+    }
+
     for (const entry of list) {
-      const fish = FISH_BY_ID[entry.fishId];
       const rar = RARITY_META[entry.rarity] || RARITY_META.Common;
       const quote = getMarketPrice(entry, save, timeHours, marketSeed);
       const card = document.createElement('div');
@@ -182,6 +190,35 @@ export class HubView {
       card.querySelector('.hub-sell-one').addEventListener('click', () => this.cb.onSellKeepnetOne?.(entry.uid));
       card.querySelector('.hub-to-tank').addEventListener('click', () => this.cb.onMoveToAquarium?.(entry.uid));
       grid.appendChild(card);
+    }
+
+    if (aqList.length > 0) {
+      const subHead = document.createElement('div');
+      subHead.className = 'hub-market-subhead';
+      subHead.textContent = `🐠 Cá trong Bể cá (${aqList.length}/${AQUARIUM_MAX}) — Vẫn có thể bán theo giá chợ hoặc nướng ăn`;
+      grid.appendChild(subHead);
+
+      for (const entry of aqList) {
+        const rar = RARITY_META[entry.rarity] || RARITY_META.Common;
+        const quote = getMarketPrice(entry, save, timeHours, marketSeed);
+        const meal = getFishMealStats(entry.weightKg);
+        const card = document.createElement('div');
+        card.className = 'hub-item-card hub-aq-market-card';
+        card.innerHTML = `
+          <div class="hub-card-top">
+            <strong style="color:${rar.color}">🐠 ${entry.name}${entry.isTrophy ? ' ★' : ''}</strong>
+            <span class="hub-price-tag ${quote.pct >= 15 ? 'is-hot' : ''}">🪙 ${fmt(quote.price)} xu (${quote.pct >= 0 ? '+' : ''}${quote.pct}%)</span>
+          </div>
+          <div class="hub-card-sub">${rar.label} · ${entry.sizeCm} cm · ${entry.weightKg} kg · 🍙+${meal.hungerGain} ⚡+${meal.energyGain}</div>
+          <div class="hub-card-actions">
+            <button type="button" class="small-btn hub-aq-sell">🪙 Bán ngay</button>
+            <button type="button" class="small-btn alt hub-aq-eat">🔥 Nướng ăn</button>
+          </div>
+        `;
+        card.querySelector('.hub-aq-sell').addEventListener('click', () => this.cb.onSellAquariumFish?.(entry.uid));
+        card.querySelector('.hub-aq-eat').addEventListener('click', () => this.cb.onEatAquariumFish?.(entry.uid));
+        grid.appendChild(card);
+      }
     }
   }
 
@@ -225,7 +262,7 @@ export class HubView {
     }
   }
 
-  _renderAquarium(save) {
+  _renderAquarium(save, timeHours = 8, marketSeed = 1) {
     const isFriend = Boolean(this.viewingFriend);
     const fishList = isFriend ? this.viewingFriend.fish || [] : save.aquarium || [];
 
@@ -238,7 +275,7 @@ export class HubView {
       this.el.btnHubAqMine.classList.toggle('hidden', !isFriend);
       this.el.btnHubAqMine.onclick = () => {
         this.viewingFriend = null;
-        this._renderAquarium(save);
+        this._renderAquarium(save, timeHours, marketSeed);
       };
     }
 
@@ -262,18 +299,19 @@ export class HubView {
       })
       .filter(Boolean);
 
-    // Render roster cards below canvas
+    // Render roster cards below canvas (player's own aquarium supports Selling, Grilling/Eating, or Releasing!)
     const roster = this.el.hubAqList;
     if (roster) {
       roster.innerHTML = '';
+      roster.classList.toggle('is-own', !isFriend && fishList.length > 0);
       if (fishList.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'mp-empty';
         empty.textContent = isFriend
           ? 'Bạn ấy chưa trưng bày con cá nào trong bể.'
-          : 'Bể cá đang trống! Câu được cá hiếm / kỷ lục rồi bấm "🐠 Đưa vào Bể cá" từ Thẻ chiến lợi phẩm hoặc Rọng cá.';
+          : 'Bể cá đang trống! Câu được cá hiếm / kỷ lục rồi bấm "🐠 Đưa vào Bể cá" — bạn vẫn có thể bán hoặc nướng ăn bất cứ lúc nào.';
         roster.appendChild(empty);
-      } else {
+      } else if (isFriend) {
         for (const entry of fishList) {
           const rar = RARITY_META[entry.rarity] || RARITY_META.Common;
           const chip = document.createElement('div');
@@ -281,11 +319,32 @@ export class HubView {
           chip.innerHTML = `
             <span style="color:${rar.color};font-weight:700;">${entry.name}${entry.isTrophy ? ' ★' : ''}</span>
             <small>${entry.sizeCm}cm · ${entry.weightKg}kg</small>
-            ${!isFriend ? '<button type="button" class="hub-aq-del" title="Thả khỏi bể">✕</button>' : ''}
           `;
-          const delBtn = chip.querySelector('.hub-aq-del');
-          if (delBtn) delBtn.addEventListener('click', () => this.cb.onRemoveAquariumFish?.(entry.uid));
           roster.appendChild(chip);
+        }
+      } else {
+        for (const entry of fishList) {
+          const rar = RARITY_META[entry.rarity] || RARITY_META.Common;
+          const quote = getMarketPrice(entry, save, timeHours, marketSeed);
+          const meal = getFishMealStats(entry.weightKg);
+          const card = document.createElement('div');
+          card.className = 'hub-item-card hub-aq-card';
+          card.innerHTML = `
+            <div class="hub-card-top">
+              <strong style="color:${rar.color}">${entry.name}${entry.isTrophy ? ' ★' : ''}</strong>
+              <span class="hub-price-tag ${quote.pct >= 15 ? 'is-hot' : ''}">🪙 ${fmt(quote.price)} xu (${quote.pct >= 0 ? '+' : ''}${quote.pct}%)</span>
+            </div>
+            <div class="hub-card-sub">${rar.label} · ${entry.sizeCm} cm · ${entry.weightKg} kg · 🍙+${meal.hungerGain} ⚡+${meal.energyGain}</div>
+            <div class="hub-card-actions hub-aq-btn-row">
+              <button type="button" class="small-btn hub-aq-sell">🪙 Bán</button>
+              <button type="button" class="small-btn alt hub-aq-eat">🔥 Ăn ngay</button>
+              <button type="button" class="small-btn alt hub-aq-del-btn" title="Thả khỏi bể">✕ Thả</button>
+            </div>
+          `;
+          card.querySelector('.hub-aq-sell').addEventListener('click', () => this.cb.onSellAquariumFish?.(entry.uid));
+          card.querySelector('.hub-aq-eat').addEventListener('click', () => this.cb.onEatAquariumFish?.(entry.uid));
+          card.querySelector('.hub-aq-del-btn').addEventListener('click', () => this.cb.onRemoveAquariumFish?.(entry.uid));
+          roster.appendChild(card);
         }
       }
     }
@@ -532,31 +591,35 @@ export class HubView {
         : `🧩 Mảnh Cổ Vật từ Rương Kho Báu & Chai Thư Đáy Hồ: ${shards}/${RELIC_SHARDS_NEEDED} (đủ 5 mảnh tự mở Cần Thủy Thần Cổ Đại!)`;
     }
 
-    // Left column: Campfire Fish Grilling
+    // Left column: Campfire Fish Grilling (supports BOTH Keepnet & Aquarium fish!)
     const grillEl = this.el.hubGrillList;
     if (grillEl) {
       grillEl.innerHTML = '';
-      const list = save.keepnet || [];
-      if (list.length === 0) {
+      const keepList = (save.keepnet || []).map((f) => ({ f, source: 'keepnet' }));
+      const aqList = (save.aquarium || []).map((f) => ({ f, source: 'aquarium' }));
+      const combined = [...keepList, ...aqList];
+      if (combined.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'mp-empty';
-        empty.textContent = 'Rọng cá trống! Câu cá rồi bấm "🧺 Cho vào rọng" để nướng miễn phí hồi Đói & Thể lực tại đây.';
+        empty.textContent = 'Rọng cá & Bể cá đang trống! Câu cá rồi cho vào Rọng hoặc Bể cá để nướng miễn phí hồi Đói & Thể lực tại đây.';
         grillEl.appendChild(empty);
       } else {
-        for (const f of list.slice(0, 6)) {
-          const w = Math.max(0.2, Number(f.weightKg) || 0.5);
-          const hGain = Math.min(75, Math.round(32 + Math.log10(w + 1) * 38));
-          const eGain = Math.min(55, Math.round(22 + Math.log10(w + 1) * 28));
+        for (const { f, source } of combined.slice(0, 10)) {
+          const { hungerGain: hGain, energyGain: eGain } = getFishMealStats(f.weightKg);
+          const tag = source === 'aquarium' ? '🐠 Bể cá' : '🧺 Rọng';
           const card = document.createElement('div');
           card.className = 'hub-item-card';
           card.innerHTML = `
             <div class="hub-card-top">
-              <strong>🐟 ${f.name} (${f.weightKg} kg)</strong>
-              <span class="hub-price-tag is-hot">🍙+${hGain} · ⚡+${eGain}</span>
+              <strong>${source === 'aquarium' ? '🐠' : '🐟'} ${f.name} (${f.weightKg} kg)</strong>
+              <span class="hub-price-tag is-hot">${tag} · 🍙+${hGain} · ⚡+${eGain}</span>
             </div>
             <button type="button" class="small-btn">🔥 Nướng ăn ngay (Miễn phí)</button>
           `;
-          card.querySelector('button').addEventListener('click', () => this.cb.onGrillFish?.(f.uid));
+          card.querySelector('button').addEventListener('click', () => {
+            if (source === 'aquarium') this.cb.onEatAquariumFish?.(f.uid);
+            else this.cb.onGrillFish?.(f.uid);
+          });
           grillEl.appendChild(card);
         }
       }

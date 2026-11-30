@@ -3655,6 +3655,51 @@ body {
   gap: 7px;
 }
 
+.hub-aq-list.is-own {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 9px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hub-aq-card {
+  gap: 5px;
+}
+
+.hub-aq-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hub-aq-btn-row .small-btn {
+  flex: 1 1 auto;
+  min-width: 66px;
+  padding: 5px 8px;
+}
+
+.hub-aq-del-btn {
+  flex: 0 0 auto !important;
+  color: #fda4af !important;
+  border-color: rgba(251, 113, 133, 0.32) !important;
+}
+
+.hub-market-subhead {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 800;
+  color: #7dd3fc;
+  padding: 8px 10px 4px;
+  border-top: 1px dashed rgba(138, 214, 242, 0.28);
+  margin-top: 4px;
+}
+
+.hub-aq-market-card {
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
 .hub-aq-chip {
   display: inline-flex;
   align-items: center;

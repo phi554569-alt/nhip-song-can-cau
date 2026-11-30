@@ -70,6 +70,8 @@ export class UIManager {
       onSellAllKeepnet: () => this.actions.onSellAllKeepnet?.(),
       onSellKeepnetOne: (uid) => this.actions.onSellKeepnetOne?.(uid),
       onMoveToAquarium: (uid) => this.actions.onMoveToAquarium?.(uid),
+      onSellAquariumFish: (uid) => this.actions.onSellAquariumFish?.(uid),
+      onEatAquariumFish: (uid) => this.actions.onEatAquariumFish?.(uid),
       onRemoveAquariumFish: (uid) => this.actions.onRemoveAquariumFish?.(uid),
       onGrillFish: (uid) => this.actions.onGrillFish?.(uid),
       onCraftBait: (recipeId) => this.actions.onCraftBait?.(recipeId),
@@ -838,7 +840,7 @@ export class UIManager {
     } else if (state === GAME_STATES.FLYING) {
       hint.textContent = 'Phao đang bay...';
     } else if (state === GAME_STATES.WAITING) {
-      hint.textContent = 'Cẩn thận cá rỉa mồi giả! Đợi phao chìm hẳn & bật dấu ! mới bấm giật · Giữ nhẹ để rê mồi';
+      hint.textContent = 'Cẩn thận cá rỉa mồi giả! Đợi phao chìm hẳn & bật dấu ! mới bấm giật · R / Chuột phải: thu cần';
     } else if (state === GAME_STATES.BITE) {
       hint.textContent = '❗ CÁ CẮN THẬT! Nhấp / Chạm hoặc nhấn Space NGAY!';
       hint.classList.add('urgent');

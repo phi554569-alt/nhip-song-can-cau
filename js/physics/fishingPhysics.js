@@ -496,42 +496,36 @@ export class FishingPhysics {
     const waveH = waterSim.sampleHeight(this.bobber.wx, this.bobber.wy);
     this.bobber.waveOffset = waveH * 7.5 * (flt.waveDamp ?? 1.0);
 
-    // Gentle zone current drift (reduced by Storm Pro Float!)
-    if (zone.currentFlow !== 0) {
-      this.bobber.wx = clamp(this.bobber.wx + (zone.currentFlow / 1000) * (flt.currentDamp ?? 1.0) * dt, 0.06, 0.94);
-    }
-
-    // Player gentle lure drift / active Lure retrieve when holding pointer/key in WAITING
-    if (isDrifting) {
+    // Keep dropped bobber anchored in place across all maps (no lateral current drift!)
+    // Active retrieve/twitch motion only applies in Lure rig mode ("Rê Lure") while holding pointer/Space.
+    const activeLureRetrieve = Boolean(isDrifting && rig.isLure);
+    if (activeLureRetrieve) {
       const toShoreX = this.anglerPos.wx - this.bobber.wx;
       const toShoreY = 0.94 - this.bobber.wy;
       const len = Math.hypot(toShoreX, toShoreY) || 1;
-      const lureSpeedBoost = rig.isLure ? 1.45 : 1.0;
-      const driftSpeed = 0.075 * lureSpeedBoost * (gearStats.reel.retrieveSpeed || 1);
+      const driftSpeed = 0.075 * 1.45 * (gearStats.reel.retrieveSpeed || 1);
       this.bobber.wx += (toShoreX / len) * driftSpeed * dt;
       this.bobber.wy += (toShoreY / len) * driftSpeed * dt;
-      if (rig.isLure) {
-        // Subtle zigzag darting lure motion that triggers aggressive predator strikes!
-        this.bobber.wx = clamp(this.bobber.wx + Math.sin(this.bobber.bobPhase * 3.6) * 0.032 * dt, 0.06, 0.94);
-      }
+      // Subtle zigzag darting lure motion that triggers aggressive predator strikes!
+      this.bobber.wx = clamp(this.bobber.wx + Math.sin(this.bobber.bobPhase * 3.6) * 0.032 * dt, 0.06, 0.94);
       this.bobber.depthNorm = this.getDepthAt(this.bobber.wy, rigMode);
-      this.rod.targetBend = rig.isLure ? 0.22 : 0.16;
+      this.rod.targetBend = 0.22;
 
-      // Emits attracting ripples while drifting / darting lure
+      // Emits attracting ripples while darting lure
       this.bobber.driftRippleTimer -= dt;
       if (this.bobber.driftRippleTimer <= 0) {
-        this.bobber.driftRippleTimer = rig.isLure ? 0.15 : 0.22;
-        waterSim.disturb(this.bobber.wx, this.bobber.wy, rig.isLure ? 3.2 : 2.6, rig.isLure ? 0.62 : 0.42);
-        this.wait.twitchBonus = Math.min(3.2, this.wait.twitchBonus + (rig.isLure ? 0.62 : 0.35));
+        this.bobber.driftRippleTimer = 0.15;
+        waterSim.disturb(this.bobber.wx, this.bobber.wy, 3.2, 0.62);
+        this.wait.twitchBonus = Math.min(3.2, this.wait.twitchBonus + 0.62);
       }
 
-      // If drifted all the way back to shore, transition to quick retrieve
+      // If retrieved all the way back to shore, transition to quick retrieve
       if (this.bobber.wy >= 0.9) {
         return { action: 'retrieve' };
       }
     } else {
       this.rod.targetBend = 0.06;
-      // Subtle periodic micro-ripple from bobbing float
+      // Subtle periodic micro-ripple from stationary bobbing float
       this.bobber.driftRippleTimer -= dt;
       if (this.bobber.driftRippleTimer <= 0) {
         this.bobber.driftRippleTimer = 0.95;
@@ -539,8 +533,8 @@ export class FishingPhysics {
       }
     }
 
-    // Progress toward fish approach -> nibbles -> BITE (active Lure retrieve attracts predators 55% faster!)
-    const activeRate = 1 + (isDrifting ? (rig.isLure ? 0.9 : 0.35) : 0) + this.wait.twitchBonus * 0.2;
+    // Progress toward fish approach -> nibbles -> BITE (active Lure retrieve attracts predators faster!)
+    const activeRate = 1 + (activeLureRetrieve ? 0.9 : 0) + this.wait.twitchBonus * 0.2;
     this.wait.timer += dt * activeRate;
 
     if (this.wait.stage === 'idle' && this.wait.timer >= this.wait.targetWait) {
@@ -1666,10 +1660,7 @@ export class FishingPhysics {
     const sr = this.standRod;
     if (!sr.active) return;
     sr.bobPhase += dt * 3.0;
-    if (zone.currentFlow !== 0) {
-      const damp = gearStats.float?.currentDamp ?? 1.0;
-      sr.wx = clamp(sr.wx + (zone.currentFlow / 1000) * damp * 0.65 * dt, 0.06, 0.94);
-    }
+    // Keep 2nd stand-rod bobber anchored cleanly where cast (no lateral current drift!)
 
     if (sr.state === 'WAITING') {
       sr.waitTimer += dt;
