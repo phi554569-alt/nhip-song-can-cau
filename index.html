@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1929" />
   <title>Nhịp Sóng Cần Câu — Trò Chơi Câu Cá 3D / HTML5</title>
-  <link rel="stylesheet" href="./css/style.css?v=21" />
+  <link rel="stylesheet" href="./css/style.css?v=22" />
 </head>
 <body>
   <div id="game-root" class="game-root">
@@ -235,28 +235,34 @@
       </div>
     </section>
 
-    <!-- Bottom context hint & quick actions -->
+    <!-- Bottom context hint & compact 2-row floating action dock (zero overlap!) -->
     <div id="hud-bottom" class="hud-bottom hidden">
-      <div class="quick-actions">
-        <button id="btn-scoop" class="action-pill scoop-btn" type="button" title="Vung vợt xúc cá khi kéo sát bờ (F)">🥅 Vợt (F)</button>
-        <button id="btn-stand-rod" class="action-pill stand-btn" type="button" title="Cắm / Giật Cần phụ trên Giá gác cần (phím N)">🔔 Cần 2 (N)</button>
-        <button id="btn-nest" class="action-pill" type="button" title="Thả ổ nhử tại điểm ngắm (G)">🌾 Thả ổ (G)</button>
-        <button id="btn-campfire-quick" class="action-pill" type="button" title="Mở Bếp lửa bờ hồ nướng cá & chế tạo mồi (O)">🔥 Bếp (O)</button>
-        <button id="btn-eat" class="action-pill" type="button" title="Ăn (E)">🍞 Ăn (E)</button>
-        <button id="btn-drink" class="action-pill" type="button" title="Uống (Q)">🥤 Uống (Q)</button>
-        <button id="btn-ucam" class="action-pill v3-pill" type="button" title="Bật / Tắt Camera Dưới Nước soi cá rỉa mồi (phím 4)">📷 Cam Đáy (4)</button>
-        <button id="btn-photo" class="action-pill v3-pill" type="button" title="Chế Độ Chụp Ảnh 360° & Tải PNG (phím 5)">📸 Chụp (5)</button>
-        <button id="btn-boat" class="action-pill v3-pill" type="button" title="Ra khơi / Cập bờ bằng Thuyền 3D (phím 6)">🚣 Thuyền (6)</button>
-        <button id="btn-anchor" class="action-pill v3-pill hidden" type="button" title="Thả neo / Nhổ neo thuyền để tự lái bằng WASD/Mũi tên">⚓ Đã neo</button>
-        <button id="btn-trap" class="action-pill v3-pill" type="button" title="Thả / Kéo Lồng Bắt Tôm Cua cạnh cầu gỗ (phím 7)">🦀 Lồng (7)</button>
-        <button id="btn-squid-lamp" class="action-pill v3-pill" type="button" title="Bật / Tắt Đèn Rọi Mực Đêm dụ mực phát sáng (phím 8)">💡 Đèn Mực (8)</button>
-        <button id="btn-radio" class="action-pill v3-pill" type="button" title="Đổi kênh Radio Chill Lo-fi / Guitar / Thiên Nhiên (phím 9)">📻 Radio (9)</button>
+      <div class="hud-bottom-context">
+        <div id="context-hint" class="context-hint">Giữ chuột / chạm vào mặt nước để nạp lực quăng cần</div>
+        <button id="btn-coop-help" class="action-pill coop-help-btn hidden" type="button" title="Gọi bạn bè cùng hồ chạy tới phụ kéo cá khủng!">🆘 Gọi phụ kéo!</button>
+        <button id="btn-rhythm" class="action-pill rhythm-btn hidden" type="button" title="Bấm đúng nhịp kéo để bứt tốc (Space / Chuột phải)">⚡ KÉO NHỊP! (Space)</button>
+        <button id="btn-orbit-reset" class="action-pill orbit-reset-btn hidden" type="button" title="Đặt lại góc nhìn 90° về mặc định (phím 2 hoặc nhấp chuột giữa)">🧭 0° · ↺ Đặt lại góc</button>
+        <button id="btn-retrieve" class="action-pill hidden" type="button">↩ Thu dây (R)</button>
       </div>
-      <div id="context-hint" class="context-hint">Giữ chuột / chạm vào mặt nước để nạp lực quăng cần</div>
-      <button id="btn-coop-help" class="action-pill coop-help-btn hidden" type="button" title="Gọi bạn bè cùng hồ chạy tới phụ kéo cá khủng!">🆘 Gọi phụ kéo!</button>
-      <button id="btn-rhythm" class="action-pill rhythm-btn hidden" type="button" title="Bấm đúng nhịp kéo để bứt tốc (Space / Chuột phải)">⚡ KÉO NHỊP! (Space)</button>
-      <button id="btn-orbit-reset" class="action-pill orbit-reset-btn hidden" type="button" title="Đặt lại góc nhìn 90° về mặc định (phím 2 hoặc nhấp chuột giữa)">🧭 0° · ↺ Đặt lại góc</button>
-      <button id="btn-retrieve" class="action-pill hidden" type="button">↩ Thu dây (R)</button>
+      <div class="quick-actions-dock">
+        <div class="quick-actions quick-actions-core">
+          <button id="btn-scoop" class="action-pill scoop-btn" type="button" title="Vung vợt xúc cá khi kéo sát bờ (F)">🥅 Vợt (F)</button>
+          <button id="btn-stand-rod" class="action-pill stand-btn" type="button" title="Cắm / Giật Cần phụ trên Giá gác cần (phím N)">🔔 Cần 2 (N)</button>
+          <button id="btn-nest" class="action-pill" type="button" title="Thả ổ nhử tại điểm ngắm (G)">🌾 Thả ổ (G)</button>
+          <button id="btn-campfire-quick" class="action-pill" type="button" title="Mở Bếp lửa bờ hồ nướng cá & chế tạo mồi (O)">🔥 Bếp (O)</button>
+          <button id="btn-eat" class="action-pill" type="button" title="Ăn (E)">🍞 Ăn (E)</button>
+          <button id="btn-drink" class="action-pill" type="button" title="Uống (Q)">🥤 Uống (Q)</button>
+        </div>
+        <div class="quick-actions quick-actions-v3">
+          <button id="btn-ucam" class="action-pill v3-pill" type="button" title="Bật / Tắt Camera Dưới Nước soi cá rỉa mồi (phím 4)">📷 Cam Đáy (4)</button>
+          <button id="btn-photo" class="action-pill v3-pill" type="button" title="Chế Độ Chụp Ảnh 360° & Tải PNG (phím 5)">📸 Chụp (5)</button>
+          <button id="btn-boat" class="action-pill v3-pill" type="button" title="Ra khơi / Cập bờ bằng Thuyền 3D (phím 6)">🚣 Thuyền (6)</button>
+          <button id="btn-anchor" class="action-pill v3-pill hidden" type="button" title="Thả neo / Nhổ neo thuyền để tự lái bằng WASD/Mũi tên">⚓ Đã neo</button>
+          <button id="btn-trap" class="action-pill v3-pill" type="button" title="Thả / Kéo Lồng Bắt Tôm Cua cạnh cầu gỗ (phím 7)">🦀 Lồng (7)</button>
+          <button id="btn-squid-lamp" class="action-pill v3-pill" type="button" title="Bật / Tắt Đèn Rọi Mực Đêm dụ mực phát sáng (phím 8)">💡 Đèn Mực (8)</button>
+          <button id="btn-radio" class="action-pill v3-pill" type="button" title="Đổi kênh Radio Chill Lo-fi / Guitar / Thiên Nhiên (phím 9)">📻 Radio (9)</button>
+        </div>
+      </div>
     </div>
 
     <!-- Non-blocking Toast Feed -->

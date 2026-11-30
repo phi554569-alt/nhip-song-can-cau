@@ -90,14 +90,16 @@ body {
    Mini Aquarium Decors, 3×3 Fish Bingo & Compact Action Pills
    ========================================================================= */
 .ucam-panel {
+  width: 204px;
   border-color: rgba(56, 189, 248, 0.48) !important;
   box-shadow: 0 12px 32px rgba(3, 18, 36, 0.65), inset 0 0 18px rgba(56, 189, 248, 0.14) !important;
 }
 
 .ucam-panel canvas {
-  width: 248px;
-  height: 148px;
-  border-radius: 10px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 248 / 148;
+  border-radius: 8px;
   border: 1px solid rgba(125, 211, 252, 0.32);
   display: block;
 }
@@ -403,59 +405,91 @@ body {
 }
 
 /* =========================================================================
-   Bottom Context Hint & Quick Retrieve Action
+   Bottom Context Hint & Compact 2-Row Floating Action Dock (Zero Overlap)
    ========================================================================= */
 .hud-bottom {
   position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   pointer-events: none;
-  z-index: 18;
-  max-width: calc(100vw - 24px);
+  z-index: 24;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+}
+
+.hud-bottom-context {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .context-hint {
-  padding: 7px 16px;
+  padding: 5px 14px;
   border-radius: var(--radius-pill);
-  background: rgba(7, 19, 31, 0.66);
-  border: 1px solid rgba(164, 214, 240, 0.18);
+  background: rgba(7, 19, 31, 0.72);
+  border: 1px solid rgba(164, 214, 240, 0.2);
   backdrop-filter: blur(8px);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  color: rgba(235, 247, 255, 0.92);
+  color: rgba(235, 247, 255, 0.94);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: min(680px, calc(100vw - 28px));
 }
 
 .context-hint.urgent {
-  background: rgba(190, 32, 48, 0.88);
-  border-color: rgba(255, 215, 118, 0.8);
+  background: rgba(190, 32, 48, 0.9);
+  border-color: rgba(255, 215, 118, 0.85);
   color: #fff;
   font-weight: 700;
 }
 
+.quick-actions-dock {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 16px;
+  background: rgba(6, 18, 30, 0.56);
+  border: 1px solid rgba(148, 212, 240, 0.2);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  max-width: 100%;
+}
+
 .action-pill {
   pointer-events: auto;
-  padding: 8px 16px;
+  padding: 5px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(120, 215, 255, 0.42);
-  background: rgba(15, 42, 66, 0.85);
+  border: 1px solid rgba(120, 215, 255, 0.36);
+  background: rgba(13, 38, 60, 0.88);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: 11.5px;
+  line-height: 1.25;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
 }
 
 .action-pill:hover {
-  background: rgba(26, 66, 102, 0.92);
+  background: rgba(24, 64, 98, 0.95);
+  border-color: rgba(148, 226, 255, 0.65);
+  transform: translateY(-1px);
 }
 
 .scoop-btn.ready {
@@ -1429,7 +1463,13 @@ body {
   gap: 8px;
   z-index: 19;
   pointer-events: none;
-  max-height: calc(100vh - var(--hud-left-top, 56px) - 86px);
+  max-height: calc(100vh - var(--hud-left-top, 56px) - var(--hud-left-bottom, 124px));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.hud-left-rail::-webkit-scrollbar {
+  display: none;
 }
 
 .angler-panel {
@@ -1515,16 +1555,15 @@ body {
 
 .quick-actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
   pointer-events: auto;
 }
 
 .action-pill.disabled { opacity: 0.4; }
-
-.hud-bottom {
-  flex-wrap: wrap;
-  justify-content: center;
-}
 
 /* Shop tabs & item cards */
 .shop-tabs { margin-bottom: 12px; flex-shrink: 0; }
@@ -1756,7 +1795,13 @@ body {
   .need-row { grid-template-columns: 14px 1fr 22px; }
   .need-name { display: none; }
 
-  .action-pill { padding: 7px 11px; font-size: 12px; }
+  .quick-actions-dock {
+    padding: 5px 6px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  .action-pill { padding: 4px 8px; font-size: 10.8px; }
 }
 
 /* =========================================================================
@@ -2992,8 +3037,8 @@ body {
 .hud-chat-box {
   position: absolute;
   right: max(12px, env(safe-area-inset-right));
-  bottom: 76px;
-  width: min(312px, calc(100vw - 24px));
+  bottom: var(--hud-chat-bottom, 124px);
+  width: min(286px, calc(100vw - 24px));
   border-radius: 14px;
   background: rgba(7, 19, 31, 0.68);
   border: 1px solid rgba(164, 214, 240, 0.22);
@@ -3155,8 +3200,8 @@ body {
 
 @media (max-width: 720px) {
   .hud-chat-box {
-    bottom: 116px;
-    width: min(260px, calc(100vw - 24px));
+    bottom: var(--hud-chat-bottom, 146px);
+    width: min(250px, calc(100vw - 20px));
   }
 }
 
@@ -3618,7 +3663,7 @@ body {
 .mobile-dpad {
   position: fixed;
   left: max(14px, env(safe-area-inset-left));
-  bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
+  bottom: var(--hud-dpad-bottom, max(128px, calc(env(safe-area-inset-bottom) + 120px)));
   width: 118px;
   height: 118px;
   z-index: 22;

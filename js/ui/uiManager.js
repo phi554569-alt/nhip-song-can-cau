@@ -129,16 +129,18 @@ export class UIManager {
   }
 
   _initHudLayoutObserver() {
-    if (typeof ResizeObserver !== 'undefined' && this.el.hudTop) {
+    if (typeof ResizeObserver !== 'undefined') {
       this._hudResizeObs = new ResizeObserver(() => this.syncHudLayout());
-      this._hudResizeObs.observe(this.el.hudTop);
+      if (this.el.hudTop) this._hudResizeObs.observe(this.el.hudTop);
+      if (this.el.hudBottom) this._hudResizeObs.observe(this.el.hudBottom);
     }
   }
 
   /**
-   * Dynamically measures the live height of #hud-top (and its left/right groups) so
-   * #hud-left-rail (Angler Status + Sonar) and #hud-center-banners (Event/Tournament/Co-op/Swap)
-   * NEVER overlap the top toolbar at ANY viewport width or map name length!
+   * Dynamically measures BOTH #hud-top and #hud-bottom so:
+   * - #hud-left-rail (Angler Status + Sonar + Underwater Cam) and #hud-center-banners NEVER overlap #hud-top
+   * - #hud-chat-box, #hud-left-rail and #mobile-dpad NEVER overlap or cover any button in #hud-bottom
+   *   at ANY viewport width (desktop, laptop, tablet, or mobile)!
    */
   syncHudLayout() {
     const root = this.el.gameRoot || document.documentElement;
@@ -152,6 +154,34 @@ export class UIManager {
     const leftBottom = leftRect && leftRect.height > 0 ? leftRect.bottom : topRect.bottom;
     root.style.setProperty('--hud-left-top', `${Math.ceil(leftBottom + 8)}px`);
     root.style.setProperty('--hud-center-top', `${Math.ceil(topRect.bottom + 8)}px`);
+
+    // Measure live #hud-bottom footprint & dynamically clear Chat, Left Rail & Mobile D-Pad!
+    const hudBot = this.el.hudBottom;
+    if (hudBot && !hudBot.classList.contains('hidden') && typeof hudBot.getBoundingClientRect === 'function') {
+      const botRect = hudBot.getBoundingClientRect();
+      if (botRect && botRect.height > 0) {
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 720;
+        const clearAboveBot = Math.max(88, Math.ceil(vh - botRect.top + 8));
+
+        // Right side: if #hud-bottom doesn't collide horizontally with #hud-chat-box, tuck chat nicely at bottom: 14px!
+        const chatEl = this.el.hudChatBox;
+        const chatW = chatEl && !chatEl.classList.contains('hidden')
+          ? Math.max(chatEl.getBoundingClientRect?.().width || 0, chatEl.classList.contains('collapsed') ? 160 : Math.min(286, vw - 24))
+          : Math.min(286, vw - 24);
+        const chatLeft = vw - 14 - chatW;
+        const chatClearsHoriz = botRect.right + 12 < chatLeft;
+        root.style.setProperty('--hud-chat-bottom', `${chatClearsHoriz ? 14 : clearAboveBot}px`);
+
+        // Left side: keep Left Rail & Mobile D-Pad clear of #hud-bottom horizontally or vertically!
+        const leftRailRight = (vw <= 760 ? 176 : 216) + 12;
+        const leftClearsHoriz = botRect.left - 12 > leftRailRight;
+        root.style.setProperty('--hud-left-bottom', `${leftClearsHoriz ? 14 : clearAboveBot}px`);
+        const dpadRight = 132 + 12;
+        const dpadClearsHoriz = botRect.left - 12 > dpadRight;
+        root.style.setProperty('--hud-dpad-bottom', `${dpadClearsHoriz ? 16 : clearAboveBot + 4}px`);
+      }
+    }
   }
 
   _cacheElements() {
@@ -605,6 +635,7 @@ export class UIManager {
     this.el.btnHudChatToggle?.addEventListener('click', () => {
       const collapsed = this.el.hudChatBox?.classList.toggle('collapsed');
       if (this.el.btnHudChatToggle) this.el.btnHudChatToggle.textContent = collapsed ? '+' : '−';
+      this.syncHudLayout();
     });
     this.el.hudChatForm?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -829,9 +860,13 @@ export class UIManager {
       this.el.btnBoat.classList.toggle('active', Boolean(boatState.active));
       this.el.btnBoat.textContent = boatState.active ? '🪵 Cập bờ (6)' : '🚣 Thuyền (6)';
       if (this.el.btnAnchor) {
+        const wasHidden = this.el.btnAnchor.classList.contains('hidden');
         this.el.btnAnchor.classList.toggle('hidden', !boatState.active);
         this.el.btnAnchor.classList.toggle('active', !boatState.anchored);
         this.el.btnAnchor.textContent = boatState.anchored ? '⚓ Đang neo' : '🚤 Tự lái';
+        if (wasHidden !== this.el.btnAnchor.classList.contains('hidden')) {
+          this.syncHudLayout();
+        }
       }
     }
   }
