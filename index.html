@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1929" />
   <title>Nhịp Sóng Cần Câu — Trò Chơi Câu Cá 3D / HTML5</title>
-  <link rel="stylesheet" href="./css/style.css?v=22" />
+  <link rel="stylesheet" href="./css/style.css?v=23" />
 </head>
 <body>
   <div id="game-root" class="game-root">
@@ -569,13 +569,13 @@
       </div>
     </section>
 
-    <!-- STATE: HUB (Rọng & Chợ cá, Nhiệm vụ ngày, Bể cá trưng bày, Cây kỹ năng & Danh hiệu) -->
+    <!-- STATE: HUB (Trung Tâm Cần Thủ — Spacious Sidebar + Full-Height Item Viewport) -->
     <section id="modal-hub" class="overlay-backdrop hidden">
       <div class="modal-card wide-modal hub-modal glass-panel">
-        <div class="modal-header">
+        <div class="modal-header hub-modal-header">
           <div>
             <h2>🏆 Trung Tâm Cần Thủ</h2>
-            <p class="modal-sub">Rọng giữ cá & Chợ cá biến động · Nhiệm vụ ngày · Bể cá trưng bày · Cây kỹ năng & Danh hiệu</p>
+            <p class="modal-sub">Thuyền 3D · Thú cưng · Thời trang & Bãi trại · Giàn câu · Thủy cung Mini · Cốt truyện 8 miền · Chợ cá & Kỹ năng</p>
           </div>
           <div class="modal-header-right">
             <div class="hud-pill hud-coins-pill"><span>🪙</span><strong id="hub-coins">0</strong></div>
@@ -583,105 +583,135 @@
           </div>
         </div>
 
-        <div id="hub-tabs" class="filter-pills mp-tabs"></div>
+        <div class="hub-shell">
+          <nav id="hub-tabs" class="hub-sidebar" aria-label="Danh mục Trung tâm"></nav>
 
-        <!-- Hub Tab 1: Keepnet & Dynamic Fish Market -->
-        <div id="hub-pane-market" class="mp-pane">
-          <div id="hub-market-trends" class="hub-market-trends"></div>
-          <div class="hub-market-bar">
-            <button id="btn-hub-sell-all" class="primary-btn" type="button">🪙 Bán toàn bộ rọng</button>
-          </div>
-          <div id="hub-keepnet-grid" class="hub-keepnet-grid"></div>
-        </div>
-
-        <!-- Hub Tab 2: Campfire Cooking & Bait Crafting + Treasure Relic Shards -->
-        <div id="hub-pane-craft" class="mp-pane hidden">
-          <div id="hub-relic-bar" class="hub-relic-bar">🧩 Mảnh Cần Cổ Vật từ Kho báu: 0/5</div>
-          <div class="hub-craft-cols">
-            <div class="hub-craft-col">
-              <h3 class="hub-section-title" style="margin-top:0;">🔥 Bếp lửa bờ hồ (Nướng cá miễn phí hồi Đói & Thể lực)</h3>
-              <div id="hub-grill-list" class="hub-grill-list"></div>
+          <div class="hub-content-stage">
+            <!-- Hub Tab 1: Keepnet & Dynamic Fish Market -->
+            <div id="hub-pane-market" class="mp-pane hub-scroll-pane">
+              <div id="hub-market-trends" class="hub-market-trends"></div>
+              <div class="hub-market-bar">
+                <button id="btn-hub-sell-all" class="primary-btn" type="button">🪙 Bán toàn bộ rọng</button>
+              </div>
+              <div id="hub-keepnet-grid" class="hub-keepnet-grid"></div>
             </div>
-            <div class="hub-craft-col">
-              <h3 class="hub-section-title" style="margin-top:0;">🧪 Công Thức Pha Mồi Câu & Ổ Thính (10 Công Thức)</h3>
-              <div id="hub-craft-grid" class="hub-craft-grid"></div>
+
+            <!-- Hub Tab 2: Campfire Cooking & Bait Crafting + Treasure Relic Shards -->
+            <div id="hub-pane-craft" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-relic-bar" class="hub-relic-bar">🧩 Mảnh Cần Cổ Vật từ Kho báu: 0/5</div>
+              <div class="hub-craft-cols">
+                <div class="hub-craft-col">
+                  <h3 class="hub-section-title" style="margin-top:0;">🔥 Bếp lửa bờ hồ (Nướng cá miễn phí hồi Đói & Thể lực)</h3>
+                  <div id="hub-grill-list" class="hub-grill-list"></div>
+                </div>
+                <div class="hub-craft-col">
+                  <h3 class="hub-section-title" style="margin-top:0;">🧪 Công Thức Pha Mồi Câu & Ổ Thính (10 Công Thức)</h3>
+                  <div id="hub-craft-grid" class="hub-craft-grid"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hub Tab 3: 8 Named Lake Bosses ("Thủy Quái Huyền Thoại theo từng hồ") -->
+            <div id="hub-pane-bosses" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-boss-grid" class="hub-keepnet-grid"></div>
+            </div>
+
+            <!-- Hub Tab 4: Daily Quests & Contracts -->
+            <div id="hub-pane-quests" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-quests-list" class="hub-quests-list"></div>
+              <div class="hub-market-bar">
+                <button id="btn-hub-reroll-quests" class="secondary-btn" type="button">🔄 Nhận 3 hợp đồng mới (sau khi hoàn thành hết)</button>
+              </div>
+            </div>
+
+            <!-- Hub Tab 5: Animated Personal / Friend Mini Aquarium Empire -->
+            <div id="hub-pane-aquarium" class="mp-pane hidden hub-scroll-pane">
+              <div class="hub-aq-head">
+                <strong id="hub-aq-title">🐠 Thủy Cung Mini của bạn</strong>
+                <div class="hub-aq-head-actions">
+                  <button id="btn-hub-aq-feed" class="small-btn" type="button" title="Cho cá ăn giúp cá lớn dần theo thời gian & tăng giá trị!">🍤 Cho ăn (+Lớn)</button>
+                  <button id="btn-hub-aq-claim" class="small-btn" type="button" title="Thu tiền vé tham quan Thủy cung thụ động!">🎟 Thu vé (+0 xu)</button>
+                  <button id="btn-hub-aq-mine" class="secondary-btn small-nav-btn hidden" type="button">← Về bể cá của tôi</button>
+                </div>
+              </div>
+              <div id="hub-aq-tanks" class="filter-pills" style="margin-bottom:2px;"></div>
+              <div id="hub-aq-income-bar" class="hub-relic-bar">🎟 Thu nhập tham quan: 0 xu/phút · Chờ nhận: 0 xu</div>
+              <div class="hub-aq-stage">
+                <canvas id="hub-aq-canvas" width="740" height="310"></canvas>
+              </div>
+              <div id="hub-aq-decors" class="hub-decors-bar"></div>
+              <div id="hub-aq-list" class="hub-aq-list"></div>
+            </div>
+
+            <!-- Hub Tab 6: Skill Tree, Achievements, Glowing Rod Skins & Titles -->
+            <div id="hub-pane-skills" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-skill-points" class="hub-skill-points">⭐ Điểm kỹ năng hiện có: 1</div>
+              <div class="hub-section-block">
+                <div id="hub-skills-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block">
+                <h3 class="hub-section-title">🏅 Bảng Thành Tựu (nhận Xu lớn & Skin Cần phát sáng)</h3>
+                <div id="hub-ach-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block">
+                <h3 class="hub-section-title">✨ Skin Cần Câu Phát Sáng</h3>
+                <div id="hub-skins-grid" class="hub-titles-grid"></div>
+              </div>
+              <div class="hub-section-block">
+                <h3 class="hub-section-title">🏷️ Danh hiệu Cần thủ</h3>
+                <div id="hub-titles-grid" class="hub-titles-grid"></div>
+              </div>
+            </div>
+
+            <!-- Hub Tab 7: Boats, Companion Pets, 3D Wardrobe & Camp Upgrades -->
+            <div id="hub-pane-camp" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-camp-filters" class="filter-pills hub-subfilters"></div>
+              <div class="hub-section-block" data-camp-sec="boats">
+                <h3 class="hub-section-title">🚣 Đội Thuyền & Kayak 3D (Chèo tự do ra giữa hồ bằng WASD / Mũi tên!)</h3>
+                <div id="hub-boats-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-camp-sec="pets">
+                <h3 class="hub-section-title">🐕 Thú Cưng Đồng Hành 3D (Báo cá hiếm, lặn vớt kho báu & cho ăn lên cấp!)</h3>
+                <div id="hub-pets-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-camp-sec="wardrobe">
+                <h3 class="hub-section-title">🧥 Thời Trang Cần Thủ 3D (Mũ, Áo khoác, Kính phân cực, Ba lô)</h3>
+                <div id="hub-wardrobe-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-camp-sec="camp">
+                <h3 class="hub-section-title">⛺ Nâng Cấp Lều & Bãi Trại 3D (Glamping, Lầu gỗ, Đèn RGB, BBQ, Ghế dù, Loa)</h3>
+                <div id="hub-camp-grid" class="hub-skills-grid"></div>
+              </div>
+            </div>
+
+            <!-- Hub Tab 8: Tackle Rig Builder (Hooks + Sinkers + Leaders) & Crab Traps -->
+            <div id="hub-pane-tackle" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-tackle-summary" class="hub-relic-bar">🪝 Giàn câu hiện tại: Lưỡi Chuẩn · Chì 15g · Thẻo Cước</div>
+              <div id="hub-tackle-filters" class="filter-pills hub-subfilters"></div>
+              <div class="hub-section-block" data-tackle-sec="hook">
+                <h3 class="hub-section-title">🪝 Lưỡi Câu Chuyên Dụng</h3>
+                <div id="hub-hooks-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-tackle-sec="sinker">
+                <h3 class="hub-section-title">⚖️ Chì Neo & Chì Dạ Quang</h3>
+                <div id="hub-sinkers-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-tackle-sec="leader">
+                <h3 class="hub-section-title">💎 Dây Thẻo (Fluorocarbon / Cáp Thép)</h3>
+                <div id="hub-leaders-grid" class="hub-skills-grid"></div>
+              </div>
+              <div class="hub-section-block" data-tackle-sec="trap">
+                <h3 class="hub-section-title">🦀 Lồng Bắt Tôm Cua (Thả cạnh cầu bằng phím 7)</h3>
+                <div id="hub-traps-grid" class="hub-skills-grid"></div>
+              </div>
+            </div>
+
+            <!-- Hub Tab 9: Story Quests ("Lão Ngư 8 Miền") -->
+            <div id="hub-pane-story" class="mp-pane hidden hub-scroll-pane">
+              <div id="hub-story-summary" class="hub-relic-bar">📖 Cốt Truyện "Lão Ngư 8 Miền" — Hoàn thành thử thách tại 8 hồ để mở khóa phần thưởng độc quyền!</div>
+              <div id="hub-story-grid" class="hub-quests-list"></div>
             </div>
           </div>
-        </div>
-
-        <!-- Hub Tab 3: 8 Named Lake Bosses ("Thủy Quái Huyền Thoại theo từng hồ") -->
-        <div id="hub-pane-bosses" class="mp-pane hidden">
-          <div id="hub-boss-grid" class="hub-keepnet-grid"></div>
-        </div>
-
-        <!-- Hub Tab 4: Daily Quests & Contracts -->
-        <div id="hub-pane-quests" class="mp-pane hidden">
-          <div id="hub-quests-list" class="hub-quests-list"></div>
-          <div class="hub-market-bar">
-            <button id="btn-hub-reroll-quests" class="secondary-btn" type="button">🔄 Nhận 3 hợp đồng mới (sau khi hoàn thành hết)</button>
-          </div>
-        </div>
-
-        <!-- Hub Tab 5: Animated Personal / Friend Mini Aquarium Empire -->
-        <div id="hub-pane-aquarium" class="mp-pane hidden">
-          <div class="hub-aq-head">
-            <strong id="hub-aq-title">🐠 Thủy Cung Mini của bạn</strong>
-            <div class="hub-aq-head-actions">
-              <button id="btn-hub-aq-feed" class="small-btn" type="button" title="Cho cá ăn giúp cá lớn dần theo thời gian & tăng giá trị!">🍤 Cho ăn (+Lớn)</button>
-              <button id="btn-hub-aq-claim" class="small-btn" type="button" title="Thu tiền vé tham quan Thủy cung thụ động!">🎟 Thu vé (+0 xu)</button>
-              <button id="btn-hub-aq-mine" class="secondary-btn small-nav-btn hidden" type="button">← Về bể cá của tôi</button>
-            </div>
-          </div>
-          <div id="hub-aq-tanks" class="filter-pills" style="margin-bottom:6px;"></div>
-          <div id="hub-aq-income-bar" class="hub-relic-bar">🎟 Thu nhập tham quan: 0 xu/phút · Chờ nhận: 0 xu</div>
-          <div class="hub-aq-stage">
-            <canvas id="hub-aq-canvas" width="740" height="310"></canvas>
-          </div>
-          <div id="hub-aq-decors" class="hub-decors-bar"></div>
-          <div id="hub-aq-list" class="hub-aq-list"></div>
-        </div>
-
-        <!-- Hub Tab 6: Skill Tree, Achievements, Glowing Rod Skins & Titles -->
-        <div id="hub-pane-skills" class="mp-pane hidden hub-scroll-pane">
-          <div id="hub-skill-points" class="hub-skill-points">⭐ Điểm kỹ năng hiện có: 1</div>
-          <div id="hub-skills-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">🏅 Bảng Thành Tựu (nhận Xu lớn & Skin Cần phát sáng)</h3>
-          <div id="hub-ach-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">✨ Skin Cần Câu Phát Sáng</h3>
-          <div id="hub-skins-grid" class="hub-titles-grid"></div>
-          <h3 class="hub-section-title">🏷️ Danh hiệu Cần thủ</h3>
-          <div id="hub-titles-grid" class="hub-titles-grid"></div>
-        </div>
-
-        <!-- Hub Tab 7: Boats, Companion Pets, 3D Wardrobe & Camp Upgrades -->
-        <div id="hub-pane-camp" class="mp-pane hidden hub-scroll-pane">
-          <h3 class="hub-section-title" style="margin-top:0;">🚣 Đội Thuyền & Kayak 3D (Chèo tự do ra giữa hồ bằng WASD/Mũi tên!)</h3>
-          <div id="hub-boats-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">🐕 Thú Cưng Đồng Hành 3D (Báo cá hiếm, lặn vớt kho báu & cho ăn lên cấp!)</h3>
-          <div id="hub-pets-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">🧥 Thời Trang Cần Thủ 3D (Mũ, Áo khoác, Kính phân cực, Ba lô)</h3>
-          <div id="hub-wardrobe-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">⛺ Nâng Cấp Lều & Bãi Trại 3D (Glamping, Lầu gỗ, Đèn RGB, BBQ, Ghế dù, Loa)</h3>
-          <div id="hub-camp-grid" class="hub-skills-grid"></div>
-        </div>
-
-        <!-- Hub Tab 8: Tackle Rig Builder (Hooks + Sinkers + Leaders) & Crab Traps -->
-        <div id="hub-pane-tackle" class="mp-pane hidden hub-scroll-pane">
-          <div id="hub-tackle-summary" class="hub-relic-bar">🪝 Giàn câu hiện tại: Lưỡi Chuẩn · Chì 15g · Thẻo Cước</div>
-          <h3 class="hub-section-title">🪝 Lưỡi Câu Chuyên Dụng</h3>
-          <div id="hub-hooks-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">⚖️ Chì Neo & Chì Dạ Quang</h3>
-          <div id="hub-sinkers-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">💎 Dây Thẻo (Fluorocarbon / Cáp Thép)</h3>
-          <div id="hub-leaders-grid" class="hub-skills-grid"></div>
-          <h3 class="hub-section-title">🦀 Lồng Bắt Tôm Cua (Thả cạnh cầu bằng phím 7)</h3>
-          <div id="hub-traps-grid" class="hub-skills-grid"></div>
-        </div>
-
-        <!-- Hub Tab 9: Story Quests ("Lão Ngư 8 Miền") -->
-        <div id="hub-pane-story" class="mp-pane hidden hub-scroll-pane">
-          <div id="hub-story-summary" class="hub-relic-bar">📖 Cốt Truyện "Lão Ngư 8 Miền" — Hoàn thành thử thách tại 8 hồ để mở khóa phần thưởng độc quyền!</div>
-          <div id="hub-story-grid" class="hub-quests-list"></div>
         </div>
       </div>
     </section>

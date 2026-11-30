@@ -79,7 +79,9 @@ export class HubView {
   constructor(elements, callbacks) {
     this.el = elements;
     this.cb = callbacks;
-    this.activeTab = 'market'; // 'market' | 'quests' | 'aquarium' | 'skills'
+    this.activeTab = 'market'; // 'market' | 'camp' | 'tackle' | 'story' | 'aquarium' | 'craft' | 'bosses' | 'quests' | 'skills'
+    this.campFilter = 'all'; // 'all' | 'boats' | 'pets' | 'wardrobe' | 'camp'
+    this.tackleFilter = 'all'; // 'all' | 'hook' | 'sinker' | 'leader' | 'trap'
     this.viewingFriend = null; // null = own aquarium; { name, fish: [...] } = friend's aquarium
     this._aqRaf = null;
     this._aqSwimmers = [];
@@ -143,6 +145,18 @@ export class HubView {
           this.activeTab = t.id;
           if (t.id !== 'aquarium') this.viewingFriend = null;
           this.render(save, timeWeather, marketSeed, bossFirstKills);
+          const paneMap = {
+            market: this.el.hubPaneMarket,
+            camp: this.el.hubPaneCamp,
+            tackle: this.el.hubPaneTackle,
+            story: this.el.hubPaneStory,
+            aquarium: this.el.hubPaneAquarium,
+            craft: this.el.hubPaneCraft,
+            bosses: this.el.hubPaneBosses,
+            quests: this.el.hubPaneQuests,
+            skills: this.el.hubPaneSkills,
+          };
+          if (paneMap[t.id]) paneMap[t.id].scrollTop = 0;
         });
         this.el.hubTabs.appendChild(b);
       }
@@ -871,6 +885,32 @@ export class HubView {
 
   /** Hub Tab 7: Boats & Kayaks, Companion Pets, 3D Wardrobe, and 3D Camp Upgrades! */
   _renderCampFleet(save) {
+    // Sub-category filter chips for instant jumping (Tất cả / Thuyền / Thú cưng / Thời trang / Bãi trại)
+    const campFilters = [
+      { id: 'all', label: '✨ Tất cả' },
+      { id: 'boats', label: `🚣 Thuyền (${BOATS.length})` },
+      { id: 'pets', label: `🐕 Thú Cưng (${PETS.length})` },
+      { id: 'wardrobe', label: '🧥 Thời Trang 3D' },
+      { id: 'camp', label: `⛺ Lều & Bãi Trại (${CAMP_TENTS.length + CAMP_EXTRAS.length})` },
+    ];
+    if (this.el.hubCampFilters) {
+      this.el.hubCampFilters.innerHTML = '';
+      for (const f of campFilters) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `filter-pill ${this.campFilter === f.id ? 'active' : ''}`;
+        b.textContent = f.label;
+        b.addEventListener('click', () => {
+          this.campFilter = f.id;
+          this._renderCampFleet(save);
+        });
+        this.el.hubCampFilters.appendChild(b);
+      }
+    }
+    this.el.hubPaneCamp?.querySelectorAll?.('[data-camp-sec]')?.forEach?.((sec) => {
+      sec.classList.toggle('hidden', this.campFilter !== 'all' && sec.dataset.campSec !== this.campFilter);
+    });
+
     // 1) Boats
     if (this.el.hubBoatsGrid) {
       const owned = save.ownedBoats || ['boat_none'];
@@ -903,7 +943,8 @@ export class HubView {
       for (const p of PETS) {
         const has = p.price === 0 || owned.includes(p.id);
         const eq = active === p.id;
-        const bond = save.petBonds?.[p.id]?.level || 1;
+        const rawBond = save.petBonds?.[p.id];
+        const bond = typeof rawBond === 'number' ? rawBond : rawBond?.level || 1;
         const card = document.createElement('div');
         card.className = `hub-skill-card ${eq ? 'is-active' : ''}`;
         card.innerHTML = `
@@ -911,11 +952,11 @@ export class HubView {
             <span class="hub-skill-ico">${p.icon}</span>
             <div><strong>${p.name}${has && p.id !== 'pet_none' ? ` · Thân thiết Lv.${bond}` : ''}</strong><small>${p.desc}</small></div>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div class="hub-card-actions">
             <button type="button" class="small-btn pet-main-btn ${eq ? 'alt' : ''}">
               ${eq ? '✓ Đang đồng hành' : has ? '🐾 Gọi đi cùng' : `🪙 Nhận nuôi (${fmt(p.price)} xu)`}
             </button>
-            ${has && p.id !== 'pet_none' ? `<button type="button" class="small-btn alt pet-feed-btn">🐟 Cho ăn cá (Tăng cấp)</button>` : ''}
+            ${has && p.id !== 'pet_none' ? `<button type="button" class="small-btn alt pet-feed-btn">🐟 Cho ăn cá (+Lv)</button>` : ''}
           </div>
         `;
         card.querySelector('.pet-main-btn').addEventListener('click', () => this.cb.onSelectOrBuyPet?.(p.id));
@@ -1001,6 +1042,30 @@ export class HubView {
     if (this.el.hubTackleSummary) {
       this.el.hubTackleSummary.textContent = `🪝 Giàn câu: ${mods.hook.icon} ${mods.hook.name} · ${mods.sinker.icon} ${mods.sinker.name} · ${mods.leader.icon} ${mods.leader.name} (Cắn ×${mods.biteSpeedMult.toFixed(2)} · Hiếm +${Math.round(mods.rareBonus * 100)}% · Giảm rỉa giả −${Math.round(mods.fakeBiteReduction * 100)}%)`;
     }
+    const tackleFilters = [
+      { id: 'all', label: '✨ Tất cả' },
+      { id: 'hook', label: `🪝 Lưỡi Câu (${HOOKS.length})` },
+      { id: 'sinker', label: `⚖️ Chì (${SINKERS.length})` },
+      { id: 'leader', label: `💎 Dây Thẻo (${LEADERS.length})` },
+      { id: 'trap', label: `🦀 Lồng Tôm Cua (${TRAP_TYPES.length})` },
+    ];
+    if (this.el.hubTackleFilters) {
+      this.el.hubTackleFilters.innerHTML = '';
+      for (const f of tackleFilters) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `filter-pill ${this.tackleFilter === f.id ? 'active' : ''}`;
+        b.textContent = f.label;
+        b.addEventListener('click', () => {
+          this.tackleFilter = f.id;
+          this._renderTackleBuilder(save);
+        });
+        this.el.hubTackleFilters.appendChild(b);
+      }
+    }
+    this.el.hubPaneTackle?.querySelectorAll?.('[data-tackle-sec]')?.forEach?.((sec) => {
+      sec.classList.toggle('hidden', this.tackleFilter !== 'all' && sec.dataset.tackleSec !== this.tackleFilter);
+    });
     const renderCat = (el, cat, list) => {
       if (!el) return;
       const owned = save.ownedTackle?.[cat] || [list[0].id];
