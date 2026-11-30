@@ -146,16 +146,23 @@ export class WorldRenderer {
     const pitch = physics.rod.pitchOffset || 0;
     const swing = physics.rod.castSwing;
     const bend = physics.rod.bend;
+    const twitch = physics.rod.tipTwitch || 0;
+    const hs = physics.hookset;
+    const hsArc = hs?.active ? Math.sin(clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) * Math.PI) * (hs.power || 1) : 0;
+    const fightThrob =
+      state === GAME_STATES.REELING && physics.fight.active
+        ? Math.sin(physics.fight.swimPhase || 0) * (physics.fight.headShake || 0)
+        : 0;
 
-    // Vibrate tip slightly when line tension approaches breaking threshold
+    // Vibrate tip slightly when line tension approaches breaking threshold or fish strikes
     const jitter =
       physics.rod.vibration > 0.05
-        ? Math.sin(performance.now() * 0.055) * physics.rod.vibration * 2.8
+        ? Math.sin(performance.now() * 0.058) * physics.rod.vibration * 3.1
         : 0;
 
     // Classic 3rd-person rear geometry
     const baseTipX = buttX + Math.sin(lean) * rodLen3 * 0.92 + jitter;
-    const baseTipY = buttY - rodLen3 * (0.94 + pitch * 0.28 - swing * 0.25);
+    const baseTipY = buttY - rodLen3 * (0.94 + pitch * 0.28 - swing * 0.25 + hsArc * 0.22);
 
     let pullX = baseTipX;
     let pullY = baseTipY;
@@ -172,40 +179,49 @@ export class WorldRenderer {
       : null;
 
     if (target) {
-      const flexAmt = clamp(bend * 0.48, 0, 0.52);
-      pullX = lerp(baseTipX, target.x, flexAmt * 0.52) + jitter;
-      pullY = lerp(baseTipY, target.y, flexAmt * 0.38) + bend * 46;
+      const flexAmt = clamp(bend * 0.48, 0, 0.54);
+      pullX = lerp(baseTipX, target.x, flexAmt * 0.52) + jitter + fightThrob * 4.5;
+      pullY = lerp(baseTipY, target.y, flexAmt * 0.38) + bend * 46 + twitch * 18 + Math.abs(fightThrob) * 6;
     } else if (state === GAME_STATES.CHARGING) {
       pullX = baseTipX + 26 * physics.castPower;
       pullY = baseTipY + 34 * physics.castPower;
     }
 
     const ctrlX3 = lerp(buttX, pullX, 0.52) - bend * 14 * Math.sign(pullX - buttX || 1);
-    const ctrlY3 = lerp(buttY, pullY, 0.56) - rodLen3 * (0.22 + bend * 0.14);
+    const ctrlY3 = lerp(buttY, pullY, 0.56) - rodLen3 * (0.22 + bend * 0.14 + hsArc * 0.12);
 
     if (angBlend <= 0.001) {
       return { buttX, buttY, ctrlX: ctrlX3, ctrlY: ctrlY3, tipX: pullX, tipY: pullY };
     }
 
-    // 90-degree side-profile rod geometry: sweeps dramatically RIGHTWARD out over the panoramic lake!
-    const rodLenS = Math.min(L.height * 0.38, 265) * 0.78;
-    const sideTipBaseX = buttX + rodLenS * (0.86 + swing * 0.14) + jitter;
-    const sideTipBaseY = buttY - rodLenS * (0.52 + pitch * 0.34 - swing * 0.24);
+    // 90-degree side-profile rod geometry (Góc 2): sweeps dramatically RIGHTWARD out over the panoramic lake!
+    // Showcases crisp bait-nibble tip dips, sharp BITE downward yank, explosive overhead HOOKSET whip, & heavy fight C-bend!
+    const rodLenS = Math.min(L.height * 0.38, 265) * 0.8;
+    const biteYankY = state === GAME_STATES.BITE ? 22 + Math.sin((physics.bite?.timer || 0) * 26) * 9 : 0;
+    const sideTipBaseX = buttX + rodLenS * (0.86 + swing * 0.18 - hsArc * 0.44) + jitter;
+    const sideTipBaseY = buttY - rodLenS * (0.52 + pitch * 0.34 - swing * 0.24 + hsArc * 0.54);
     let sideTipX = sideTipBaseX;
     let sideTipY = sideTipBaseY;
 
     if (target) {
-      const flexAmt = clamp(bend * 0.52, 0, 0.58);
-      sideTipX = lerp(sideTipBaseX, target.x, flexAmt * 0.34) + jitter;
-      sideTipY = lerp(sideTipBaseY, target.y, flexAmt * 0.56) + bend * 42;
+      const flexAmt = clamp(bend * 0.56, 0, 0.64);
+      sideTipX = lerp(sideTipBaseX, target.x, flexAmt * 0.36) + jitter + fightThrob * 6.5;
+      sideTipY =
+        lerp(sideTipBaseY, target.y, flexAmt * 0.58) +
+        bend * 46 +
+        twitch * (state === GAME_STATES.WAITING ? 22 : 34) +
+        biteYankY +
+        fightThrob * 9.5;
     } else if (state === GAME_STATES.CHARGING) {
       // Dramatic side-profile backswing cocking over the angler's left shoulder!
       sideTipX = buttX - rodLenS * (0.14 + physics.castPower * 0.48);
       sideTipY = buttY - rodLenS * (0.86 - physics.castPower * 0.22);
     }
 
-    const ctrlXS = lerp(buttX, sideTipX, 0.52) + rodLenS * (state === GAME_STATES.CHARGING ? -0.1 : 0.06);
-    const ctrlYS = lerp(buttY, sideTipY, 0.48) - rodLenS * (0.24 + bend * 0.2);
+    const ctrlXS =
+      lerp(buttX, sideTipX, 0.5) +
+      rodLenS * (state === GAME_STATES.CHARGING ? -0.1 : 0.08 + bend * 0.08 - hsArc * 0.14);
+    const ctrlYS = lerp(buttY, sideTipY, 0.46) - rodLenS * (0.24 + bend * 0.26 + hsArc * 0.2);
 
     return {
       buttX,
@@ -218,7 +234,8 @@ export class WorldRenderer {
   }
 
   /**
-   * Computes bold 1st-person fishing rod extending forward over the water from bottom-right grip.
+   * Computes bold 1st-person fishing rod (Góc 1) extending forward over the water from bottom-right grip.
+   * Features visceral nibble tip-twitch, sudden BITE downward slam, explosive HOOKSET upward whip & pulsing fight bend!
    */
   _computeFirstPersonRodGeometry(physics, state, grip) {
     const L = this.layout;
@@ -230,14 +247,22 @@ export class WorldRenderer {
     const pitch = physics.rod.pitchOffset || 0;
     const swing = physics.rod.castSwing;
     const bend = physics.rod.bend;
+    const twitch = physics.rod.tipTwitch || 0;
+    const hs = physics.hookset;
+    const hsArc = hs?.active ? Math.sin(clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) * Math.PI) * (hs.power || 1) : 0;
+    const fightThrob =
+      state === GAME_STATES.REELING && physics.fight.active
+        ? Math.sin(physics.fight.swimPhase || 0) * (physics.fight.headShake || 0)
+        : 0;
+    const biteYankY = state === GAME_STATES.BITE ? 32 + Math.sin((physics.bite?.timer || 0) * 28) * 12 : 0;
     const jitter =
       physics.rod.vibration > 0.05
-        ? Math.sin(performance.now() * 0.055) * physics.rod.vibration * 4.2
+        ? Math.sin(performance.now() * 0.06) * physics.rod.vibration * 4.8
         : 0;
 
-    // Aim rod forward-center out of bottom-right hand, shifting naturally with mouse pointer!
-    const baseTipX = L.width * 0.5 + lean * L.width * 0.34 + jitter;
-    const baseTipY = buttY - rodLen * (0.86 + pitch * 0.32 - swing * 0.24);
+    // Aim rod forward-center out of bottom-right hand, whipping UP & BACK dramatically on Hookset!
+    const baseTipX = L.width * 0.5 + lean * L.width * 0.34 + jitter + hsArc * rodLen * 0.14;
+    const baseTipY = buttY - rodLen * (0.86 + pitch * 0.32 - swing * 0.24 + hsArc * 0.34);
 
     let pullX = baseTipX;
     let pullY = baseTipY;
@@ -251,16 +276,21 @@ export class WorldRenderer {
       const target = physics.fight.active
         ? this.waterToScreen(physics.fight.wx, physics.fight.wy)
         : this.waterToScreen(physics.bobber.wx, physics.bobber.wy);
-      const flexAmt = clamp(bend * 0.55, 0, 0.6);
-      pullX = lerp(baseTipX, target.x, flexAmt * 0.56) + jitter;
-      pullY = lerp(baseTipY, target.y, flexAmt * 0.42) + bend * 68;
+      const flexAmt = clamp(bend * 0.58, 0, 0.66);
+      pullX = lerp(baseTipX, target.x, flexAmt * 0.58) + jitter + fightThrob * 9.5;
+      pullY =
+        lerp(baseTipY, target.y, flexAmt * 0.44) +
+        bend * 72 +
+        twitch * (state === GAME_STATES.WAITING ? 26 : 44) +
+        biteYankY +
+        fightThrob * 12.5;
     } else if (state === GAME_STATES.CHARGING) {
       pullX = baseTipX + 46 * physics.castPower;
       pullY = baseTipY + 56 * physics.castPower;
     }
 
-    const ctrlX = lerp(buttX, pullX, 0.5) - bend * 18 * Math.sign(pullX - buttX || 1);
-    const ctrlY = lerp(buttY, pullY, 0.54) - rodLen * (0.2 + bend * 0.16);
+    const ctrlX = lerp(buttX, pullX, 0.5) - bend * 22 * Math.sign(pullX - buttX || 1) + hsArc * 20;
+    const ctrlY = lerp(buttY, pullY, 0.52) - rodLen * (0.2 + bend * 0.22 + hsArc * 0.18);
 
     return { buttX, buttY, ctrlX, ctrlY, tipX: pullX, tipY: pullY };
   }
@@ -400,6 +430,15 @@ export class WorldRenderer {
     this._drawNestMarkers(ctx, physics);
 
     const isFirstPerson = cameraMode === 'first';
+    const trauma = physics.cameraKick?.trauma || 0;
+    const applyKick = (isFirstPerson || angBlend > 0.35) && trauma > 0.015;
+    if (applyKick) {
+      const amp = trauma * trauma * (isFirstPerson ? 6.5 : 4.2);
+      const ph = physics.cameraKick.phase || 0;
+      ctx.save();
+      ctx.translate(Math.sin(ph * 1.13) * amp, Math.cos(ph * 1.47) * amp * 0.85);
+    }
+
     // Compute rod tip early so casting preview & fishing line connect seamlessly
     const rodGeom = isFirstPerson
       ? this._computeFirstPersonRodGeometry(
@@ -408,6 +447,14 @@ export class WorldRenderer {
           this.angler.getFirstPersonGrip(physics.rod.angleOffset, physics.rod.pitchOffset)
         )
       : this._computeRodGeometry(physics, state, this.angler.getGrip(), angBlend);
+
+    // Track crisp rod-tip motion-blur whip trail during explosive Hookset!
+    if (physics.hookset?.active) {
+      physics.hookset.tipTrail.push({ x: rodGeom.tipX, y: rodGeom.tipY });
+      if (physics.hookset.tipTrail.length > 7) physics.hookset.tipTrail.shift();
+    } else if (physics.hookset?.tipTrail?.length) {
+      physics.hookset.tipTrail.length = 0;
+    }
 
     // 5. Aiming reticle & diegetic charge arc in IDLE / CHARGING
     if (state === GAME_STATES.IDLE || state === GAME_STATES.CHARGING) {
@@ -422,14 +469,15 @@ export class WorldRenderer {
       this._drawStandRod(ctx, physics, gearStats, atmosphere, isFirstPerson, angBlend, project3D);
     }
 
-    // 7. Bobber (FLYING / WAITING / BITE / RETRIEVING)
-    const bobberScreen = this._getBobberScreenPos(physics, state, rodGeom);
+    // 7. Bobber (FLYING / WAITING / BITE / RETRIEVING) — enhanced with bait-tug tilt & bite plunge vortex!
+    const bobberScreen = this._getBobberScreenPos(physics, state, rodGeom, isFirstPerson, angBlend);
     if (bobberScreen && state !== GAME_STATES.REELING) {
-      this._drawBobber(ctx, bobberScreen, physics, state, gearStats.float, atmosphere);
+      this._drawBobber(ctx, bobberScreen, physics, state, gearStats.float, atmosphere, isFirstPerson, angBlend);
     }
 
-    // 8. Diegetic Reeling world indicators (fish fight splash ring, Fish Breach leap, Rhythm Input prompt, scoop prompt)
+    // 8. Diegetic Reeling world indicators (V-wake trail, slicing spray, visible flashing fish, hookset geyser, Breach, Rhythm)
     if (state === GAME_STATES.REELING && physics.fight.active) {
+      this._drawFishRunEffects(ctx, physics, rodGeom, isFirstPerson, angBlend);
       this._drawFightDiegeticCues(ctx, physics);
       if (physics.fight.catchResult?.isBoss) {
         this._drawBossBanner(ctx, physics);
@@ -480,7 +528,7 @@ export class WorldRenderer {
       this._drawCampfireGlow(ctx, physics, angBlend, project3D);
     }
 
-    // 11. Fishing line (color-shifting catenary / taut tension line)
+    // 11. Fishing line (nibble shiver, taut strike flash, hookset spray droplets & tension vibration!)
     if (
       state === GAME_STATES.FLYING ||
       state === GAME_STATES.WAITING ||
@@ -488,10 +536,10 @@ export class WorldRenderer {
       state === GAME_STATES.REELING ||
       state === GAME_STATES.RETRIEVING
     ) {
-      this._drawFishingLine(ctx, rodGeom, bobberScreen, physics, state);
+      this._drawFishingLine(ctx, rodGeom, bobberScreen, physics, state, isFirstPerson, angBlend);
     }
 
-    // 12. Dynamically bending multi-layered fishing rod (+ tier-aware reel + Glowing Rod Skins!)
+    // 12. Dynamically bending multi-layered fishing rod (+ hookset whip arc + reverse-spinning drag!)
     this._drawFishingRod(ctx, rodGeom, gearStats.rod, gearStats.reel, physics, state, isFirstPerson, activeRodSkin);
 
     // 12b. Arms & hands holding the rod + Front simple tent roof overhang & bubbles!
@@ -519,7 +567,7 @@ export class WorldRenderer {
       this._drawBiteExclamation(ctx, bobberScreen, physics);
     }
 
-    // 13b. Floating diegetic callouts (rhythm perfect burst, fake-bite spook warning, etc.)
+    // 13b. Floating diegetic callouts (rhythm perfect burst, fake-bite spook warning, hookset!)
     if (physics.callouts?.length) {
       this._drawCallouts(ctx, physics);
     }
@@ -536,9 +584,13 @@ export class WorldRenderer {
     if (isFirstPerson && headlampOn) {
       this._drawNightHeadlamp(ctx, physics, atmosphere);
     }
+
+    if (applyKick) {
+      ctx.restore();
+    }
   }
 
-  _getBobberScreenPos(physics, state, rodGeom = null) {
+  _getBobberScreenPos(physics, state, rodGeom = null, isFirstPerson = false, angBlend = 0) {
     if (state === GAME_STATES.REELING && physics.fight.active) {
       return this.waterToScreen(physics.fight.wx, physics.fight.wy);
     }
@@ -556,21 +608,30 @@ export class WorldRenderer {
       bx = lerp(base.x, angX, this.angBlend);
       bySurf = lerp(base.y, angY, this.angBlend);
     }
+    const viewBoost = isFirstPerson || angBlend > 0.35 ? 1.3 : 1.0;
     const zPx = physics.bobber.z * this.layout.waterH * 0.9;
     const idleBob =
       state === GAME_STATES.WAITING
         ? Math.sin(physics.bobber.bobPhase) * 2.4 + (physics.bobber.waveOffset || 0)
         : 0;
-    const dip = physics.bobber.dipOffset || 0;
+    const dip = (physics.bobber.dipOffset || 0) * (state === GAME_STATES.WAITING ? viewBoost : 1);
     const tremor = physics.bobber.tremor || 0;
-    const tremorX =
+    const tugShiftX =
       state === GAME_STATES.WAITING && tremor > 0.02
-        ? Math.sin(performance.now() * 0.065) * tremor * 3.6
+        ? (physics.bobber.tugDirX || 0) * tremor * 5.2 * viewBoost + Math.sin(performance.now() * 0.068) * tremor * 3.8
         : 0;
+    // During BITE, fish visibly drags the plunging bobber sideways & underwater!
+    let biteDragX = 0;
+    let biteDragY = 0;
+    if (state === GAME_STATES.BITE && physics.bite) {
+      const pOff = physics.bite.plungeOffset || 0;
+      biteDragX = (physics.bite.plungeDirX || 1) * pOff * 18 * viewBoost + Math.sin(physics.bite.timer * 34) * 3.6;
+      biteDragY = (physics.bite.plungeDirY || 0) * pOff * 7 * viewBoost + Math.cos(physics.bite.timer * 30) * 2.4;
+    }
     return {
-      x: bx + tremorX,
-      y: bySurf - zPx + idleBob + dip,
-      surfaceY: bySurf,
+      x: bx + tugShiftX + biteDragX,
+      y: bySurf - zPx + idleBob + dip + biteDragY,
+      surfaceY: bySurf + biteDragY,
       altitude: zPx,
     };
   }
@@ -669,9 +730,10 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawBobber(ctx, pos, physics, state, floatItem = null, atmosphere = null) {
+  _drawBobber(ctx, pos, physics, state, floatItem = null, atmosphere = null, isFirstPerson = false, angBlend = 0) {
     ctx.save();
     const flt = floatItem || { topColor: '#ef4444', bottomColor: '#f8fafc', glowColor: null, nibbleSense: false };
+    const isEnhancedView = isFirstPerson || angBlend > 0.35;
     // Water surface shadow beneath bobber (especially visible during FLYING arc)
     if (state === GAME_STATES.FLYING) {
       const shadowScale = clamp(1 - pos.altitude / 220, 0.35, 1);
@@ -681,16 +743,101 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    const r = clamp(5.5 + physics.bobber.wy * 3.2, 5.5, 9.2);
+    const r = clamp(5.5 + physics.bobber.wy * 3.2, 5.5, 9.2) * (isFirstPerson ? 1.14 : 1.0);
+    const fakeTremor = state === GAME_STATES.WAITING ? (physics.bobber.tremor || 0) : 0;
 
     if (physics.bobber.submerged) {
-      // Submerged churning white foam ring during BITE
-      ctx.fillStyle = 'rgba(235, 250, 255, 0.72)';
+      // Dramatic BITE plunge vortex: churning layered foam, glinting submerged float tip, bubbles & vertical splash crown!
+      const t = performance.now() * 0.008;
+      const flash = physics.bite?.impactFlash || 0;
+      const sx = pos.x;
+      const sy = pos.surfaceY;
+
+      // Underwater glinting plunged float body dragged beneath surface
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.translate(sx + (physics.bite?.plungeDirX || 1) * 4, sy + 7);
+      ctx.rotate(physics.bobber.tilt || 0.85);
+      ctx.fillStyle = flt.topColor || '#ef4444';
       ctx.beginPath();
-      ctx.ellipse(pos.x, pos.surfaceY, r * 1.9, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      // Churning outer & inner whitewater vortex rings
+      const swirl = 1 + Math.sin(t * 3.2) * 0.16;
+      ctx.fillStyle = 'rgba(225, 250, 255, 0.62)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, r * 2.4 * swirl, r * 1.05 * swirl, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 240, 185, 0.88)';
+      ctx.lineWidth = isEnhancedView ? 2.4 : 1.8;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, r * 3.1 * swirl, r * 1.32 * swirl, 0, t, t + Math.PI * 1.45);
+      ctx.stroke();
+
+      // Vertical splash crown plumes shooting upward out of the strike vortex!
+      const plumeCount = isEnhancedView ? 6 : 4;
+      ctx.strokeStyle = 'rgba(240, 252, 255, 0.86)';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < plumeCount; i++) {
+        const ang = -Math.PI * 0.88 + (i / (plumeCount - 1)) * Math.PI * 0.76;
+        const hPlume = r * (2.2 + ((i * 7) % 3) * 0.75 + Math.sin(t * 4 + i) * 0.6);
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(sx + Math.cos(ang) * r * 0.8, sy);
+        ctx.quadraticCurveTo(sx + Math.cos(ang) * hPlume * 0.6, sy - hPlume * 0.72, sx + Math.cos(ang) * hPlume, sy - hPlume);
+        ctx.stroke();
+      }
+
+      // Rising strike air bubbles + initial golden strike flash
+      ctx.fillStyle = 'rgba(230, 252, 255, 0.82)';
+      for (let i = 0; i < 5; i++) {
+        const bx = sx + Math.sin(t * 2.4 + i * 1.9) * r * 1.7;
+        const by = sy - ((t * 9 + i * 7) % (r * 2.4));
+        ctx.beginPath();
+        ctx.arc(bx, by, 1.5 + (i % 2) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (flash > 0.05) {
+        const burstR = r * (3.2 + (1 - flash) * 4.5);
+        const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, burstR);
+        g.addColorStop(0, `rgba(255, 245, 190, ${(flash * 0.78).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(255, 220, 120, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy, burstR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
       return;
+    }
+
+    // In 90° Side View (Góc 2) during WAITING: show translucent submerged leader, split-shot sinker & swaying bait below float!
+    if (state === GAME_STATES.WAITING && angBlend > 0.35) {
+      const swayX = (physics.bobber.tugDirX || 0) * fakeTremor * 14 + Math.sin(physics.bobber.bobPhase * 0.8) * 2.2;
+      const leaderLen = r * 4.4;
+      ctx.save();
+      ctx.globalAlpha = clamp((angBlend - 0.3) * 0.82, 0, 0.58);
+      ctx.strokeStyle = 'rgba(205, 244, 255, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y + r * 0.8);
+      ctx.quadraticCurveTo(pos.x + swayX * 0.45, pos.y + leaderLen * 0.55, pos.x + swayX, pos.y + leaderLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Lead split-shot sinker & subtle bait morsel swaying under water
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(pos.x + swayX * 0.55, pos.y + leaderLen * 0.6, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = fakeTremor > 0.15 ? '#fde047' : '#fca5a5';
+      ctx.beginPath();
+      ctx.ellipse(pos.x + swayX, pos.y + leaderLen, 3.6, 2.2, swayX * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Luminous LED Night Float halo on the water surface!
@@ -710,35 +857,48 @@ export class WorldRenderer {
       ctx.restore();
     }
 
-    // Subtle buoyancy ring on water around float (pulses lightly when fish is fake-nibbling!)
-    const fakeTremor = state === GAME_STATES.WAITING ? (physics.bobber.tremor || 0) : 0;
+    // Subtle buoyancy ring on water around float (pulses sharply with directional ripple arcs during bait tug!)
     ctx.strokeStyle =
       fakeTremor > 0.08
-        ? `rgba(255, 224, 148, ${(0.55 + fakeTremor * 0.35).toFixed(2)})`
+        ? `rgba(255, 224, 148, ${(0.58 + fakeTremor * 0.38).toFixed(2)})`
         : 'rgba(230, 250, 255, 0.55)';
-    ctx.lineWidth = fakeTremor > 0.08 ? 1.8 : 1.2;
+    ctx.lineWidth = fakeTremor > 0.08 ? 2.0 : 1.2;
     ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + r * 0.35, r * (1.35 + fakeTremor * 0.45), r * (0.52 + fakeTremor * 0.18), 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.x, pos.y + r * 0.35, r * (1.35 + fakeTremor * 0.65), r * (0.52 + fakeTremor * 0.25), 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    if (fakeTremor > 0.16 && isEnhancedView) {
+      ctx.strokeStyle = `rgba(205, 246, 255, ${(fakeTremor * 0.68).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(pos.x, pos.y + r * 0.35, r * (2.2 + (1 - fakeTremor) * 1.4), r * (0.85 + (1 - fakeTremor) * 0.55), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Rotate bobber body + antenna cleanly by physical bait-tug tilt!
+    const tiltRad = (physics.bobber.tilt || 0) * (isEnhancedView ? 1.25 : 0.9);
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.rotate(tiltRad);
 
     // Lower bulb
     ctx.fillStyle = flt.bottomColor || '#f8fafc';
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, r, 0, Math.PI);
+    ctx.arc(0, 0, r, 0, Math.PI);
     ctx.closePath();
     ctx.fill();
 
     // Upper dome
     ctx.fillStyle = flt.topColor || '#ef4444';
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, r, Math.PI, Math.PI * 2);
+    ctx.arc(0, 0, r, Math.PI, Math.PI * 2);
     ctx.closePath();
     ctx.fill();
 
     // Specular dot & antenna stem (glowing LED tip for luminous floats!)
     ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.beginPath();
-    ctx.arc(pos.x - r * 0.3, pos.y - r * 0.35, r * 0.24, 0, Math.PI * 2);
+    ctx.arc(-r * 0.3, -r * 0.35, r * 0.24, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = flt.glowColor || '#fff4c2';
@@ -748,10 +908,11 @@ export class WorldRenderer {
       ctx.shadowBlur = 10;
     }
     ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y - r);
-    ctx.lineTo(pos.x, pos.y - r * (flt.id === 'float_peacock' ? 2.6 : 2.1));
+    ctx.moveTo(0, -r);
+    ctx.lineTo(0, -r * (flt.id === 'float_peacock' ? 2.6 : 2.1));
     ctx.stroke();
     ctx.shadowBlur = 0;
+    ctx.restore();
 
     // Sensitive Peacock / LED Float fake-bite warning tag so you never strike too early!
     if (flt.nibbleSense && fakeTremor > 0.18) {
@@ -924,6 +1085,149 @@ export class WorldRenderer {
       ctx.shadowBlur = 5;
       ctx.fillText(label, pos.x, pos.y - 44);
     }
+    ctx.restore();
+  }
+
+  /**
+   * High-impact Fish Run & Hookset Effects tailored for Góc 1 (1st-Person) & Góc 2 (90° Side View):
+   * - Foaming V-wake ribbon & diverging water chevrons behind the running fish
+   * - Line-slicing rooster-tail spray fan opposite the fish's dash vector
+   * - Semi-submerged flashing realistic fish artwork rolling & thrashing at the surface!
+   * - Towering Hookset ("Giật phao") vertical water geyser & starburst impact!
+   */
+  _drawFishRunEffects(ctx, physics, rodGeom, isFirstPerson = false, angBlend = 0) {
+    const f = physics.fight;
+    if (!f?.active || !f.catchResult?.fish) return;
+    const pos = this.waterToScreen(f.wx, f.wy);
+    const speed = Math.hypot(f.vx || 0, f.vy || 0);
+    const viewBoost = isFirstPerson || angBlend > 0.35 ? 1.28 : 0.92;
+    const trail = f.wakeTrail || [];
+
+    ctx.save();
+
+    // 1) Foaming V-wake trail behind running fish
+    if (trail.length >= 2) {
+      const screenPts = trail.map((pt) => ({ ...this.waterToScreen(pt.wx, pt.wy), ...pt }));
+      for (let i = 1; i < screenPts.length; i++) {
+        const prev = screenPts[i - 1];
+        const cur = screenPts[i];
+        const life = clamp(1 - cur.age / Math.max(0.1, cur.maxAge), 0, 1);
+        const wWake = (4 + (1 - life) * 18) * viewBoost * (cur.surging ? 1.35 : 1.0);
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const segLen = Math.hypot(dx, dy) || 1;
+        const nx = -dy / segLen;
+        const ny = dx / segLen;
+
+        // Soft foam core ribbon
+        ctx.strokeStyle = cur.surging
+          ? `rgba(255, 214, 185, ${(life * 0.42).toFixed(3)})`
+          : `rgba(220, 248, 255, ${(life * 0.38).toFixed(3)})`;
+        ctx.lineWidth = wWake;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(cur.x, cur.y);
+        ctx.stroke();
+
+        // Crisp diverging V-wake chevron edges!
+        ctx.strokeStyle = `rgba(245, 253, 255, ${(life * 0.56).toFixed(3)})`;
+        ctx.lineWidth = 1.6 * life;
+        ctx.beginPath();
+        ctx.moveTo(prev.x + nx * wWake * 0.42, prev.y + ny * wWake * 0.28);
+        ctx.lineTo(cur.x + nx * wWake * 0.62, cur.y + ny * wWake * 0.36);
+        ctx.moveTo(prev.x - nx * wWake * 0.42, prev.y - ny * wWake * 0.28);
+        ctx.lineTo(cur.x - nx * wWake * 0.62, cur.y - ny * wWake * 0.36);
+        ctx.stroke();
+      }
+    }
+
+    // 2) Visible semi-submerged realistic flashing fish thrashing & rolling right at the surface!
+    const fish = f.catchResult.fish;
+    const showSurfaceFlash = !f.breach?.active && !fish.isJunk && (f.isSurging || speed > 0.042 || f.wy > 0.34);
+    if (showSurfaceFlash) {
+      const nextPos = this.waterToScreen(f.wx + (f.vx || 0.04) * 0.25, f.wy + (f.vy || 0) * 0.25);
+      const sDx = nextPos.x - pos.x;
+      const sDy = nextPos.y - pos.y;
+      const faceDir = Math.abs(sDx) > 0.4 ? Math.sign(sDx) : (f.vx >= 0 ? 1 : -1);
+      const runTilt = clamp(Math.atan2(sDy, Math.abs(sDx) + 6), -0.45, 0.45);
+      const cmNorm = clamp((Math.max(12, f.catchResult.sizeCm) - 12) / 360, 0, 1);
+      const fishSize = (15 + Math.pow(cmNorm, 0.56) * 34) * (0.72 + f.wy * 0.38) * (isFirstPerson ? 1.12 : 1.0);
+      const rollFlash = 0.52 + 0.32 * Math.abs(Math.sin((f.swimPhase || 0) * 0.45));
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y + 3);
+      // Clip to upper waterline window so lower belly stays naturally submerged beneath shimmering foam!
+      ctx.beginPath();
+      ctx.rect(-fishSize * 2.2, -fishSize * 1.45, fishSize * 4.4, fishSize * 1.62);
+      ctx.clip();
+
+      ctx.globalAlpha = clamp((f.isSurging ? 0.86 : 0.66) * rollFlash, 0.38, 0.9);
+      ctx.scale(faceDir, 1);
+      ctx.rotate(runTilt * faceDir + Math.sin(f.swimPhase * 0.5) * 0.14);
+      drawFishArtwork(ctx, fish, fishSize * 0.68, f.swimPhase || 0);
+      ctx.restore();
+
+      // Churning tail-slap whitewater spray right behind the flashing fish
+      const tailX = pos.x - faceDir * fishSize * 0.9;
+      ctx.fillStyle = 'rgba(235, 252, 255, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(tailX, pos.y + 2, fishSize * 0.48, fishSize * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3) Line-slicing rooster-tail water spray fan where taut line cuts the surface!
+    if (speed > 0.05 || f.isSurging) {
+      const nextP = this.waterToScreen(f.wx + (f.vx || 0.02) * 0.3, f.wy + (f.vy || 0) * 0.3);
+      const runX = nextP.x - pos.x;
+      const runY = nextP.y - pos.y;
+      const rLen = Math.hypot(runX, runY) || 1;
+      const backX = -runX / rLen;
+      const backY = -runY / rLen;
+      const fanCount = f.isSurging ? 6 : 4;
+      const fanScale = (f.isSurging ? 26 : 15) * viewBoost;
+      ctx.strokeStyle = f.isSurging ? 'rgba(255, 232, 200, 0.85)' : 'rgba(228, 250, 255, 0.72)';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < fanCount; i++) {
+        const spread = ((i / Math.max(1, fanCount - 1)) - 0.5) * 0.9;
+        const lenF = fanScale * (0.65 + ((i * 5) % 3) * 0.22);
+        const sx = pos.x + backX * lenF + spread * 14;
+        const sy = pos.y - lenF * (0.55 + Math.abs(spread) * 0.35) + backY * lenF * 0.22;
+        ctx.lineWidth = f.isSurging ? 2.1 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.quadraticCurveTo((pos.x + sx) * 0.5, sy - 4, sx, sy);
+        ctx.stroke();
+      }
+    }
+
+    // 4) Explosive Hookset ("Giật phao") towering V-shaped water geyser & golden strike crown!
+    const hs = physics.hookset;
+    if (hs?.active && !hs.isSpook) {
+      const p = clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1);
+      const hp = this.waterToScreen(hs.wx, hs.wy);
+      const rise = Math.sin(p * Math.PI);
+      const fade = 1 - p;
+      const geyserH = (42 + hs.power * 26) * rise * viewBoost;
+      ctx.strokeStyle = `rgba(240, 253, 255, ${(fade * 0.92).toFixed(2)})`;
+      ctx.lineCap = 'round';
+      for (let i = -3; i <= 3; i++) {
+        const spreadX = i * 9 * viewBoost * (0.5 + p * 0.8);
+        const peakY = hp.y - geyserH * (1 - Math.abs(i) * 0.14);
+        ctx.lineWidth = Math.max(1.2, (3.2 - Math.abs(i) * 0.45) * fade);
+        ctx.beginPath();
+        ctx.moveTo(hp.x + i * 2.5, hp.y + 2);
+        ctx.quadraticCurveTo(hp.x + spreadX * 0.55, peakY - 6, hp.x + spreadX, peakY + p * 12);
+        ctx.stroke();
+      }
+      // Golden impact starburst ring right at hookset splash
+      ctx.strokeStyle = `rgba(255, 224, 102, ${(fade * 0.88).toFixed(2)})`;
+      ctx.lineWidth = 2.6 * fade;
+      ctx.beginPath();
+      ctx.ellipse(hp.x, hp.y, (18 + p * 46) * viewBoost, (8 + p * 18) * viewBoost, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -1234,49 +1538,110 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawFishingLine(ctx, rodGeom, bobberScreen, physics, state) {
+  _drawFishingLine(ctx, rodGeom, bobberScreen, physics, state, isFirstPerson = false, angBlend = 0) {
     if (!bobberScreen) return;
 
-    const tension = state === GAME_STATES.REELING ? physics.fight.tension : state === GAME_STATES.BITE ? 0.55 : 0.1;
-    const isTaut = state === GAME_STATES.REELING || state === GAME_STATES.BITE || state === GAME_STATES.RETRIEVING;
+    const hs = physics.hookset;
+    const hsActive = Boolean(hs?.active);
+    const hsFade = hsActive ? 1 - clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) : 0;
+    const nibbleTremor = state === GAME_STATES.WAITING ? (physics.bobber?.tremor || 0) : 0;
+    const tension = state === GAME_STATES.REELING ? physics.fight.tension : state === GAME_STATES.BITE ? 0.65 : 0.1;
+    const isTaut = state === GAME_STATES.REELING || state === GAME_STATES.BITE || state === GAME_STATES.RETRIEVING || hsActive;
 
     const endX = bobberScreen.x;
     const endY = state === GAME_STATES.REELING ? bobberScreen.y : bobberScreen.y - 4;
 
     // Sag diminishes to zero as line tension rises (authentic catenary -> laser taut!)
-    const slackSag = isTaut ? Math.max(0, (1 - clamp(tension * 1.6, 0, 1)) * 22) : 34;
+    const slackSag = isTaut
+      ? Math.max(0, (1 - clamp(tension * 1.65 + hsFade * 0.9, 0, 1)) * 20)
+      : Math.max(10, 34 - nibbleTremor * 18);
     const midX = (rodGeom.tipX + endX) * 0.5;
     const midY = (rodGeom.tipY + endY) * 0.5 + slackSag;
 
-    // High-tension vibration tremor when approaching snap
+    // High-tension vibration tremor, strike buzz, or nibble elastic shiver
     const vibX =
-      tension > 0.7
-        ? Math.sin(performance.now() * 0.09) * (tension - 0.7) * 9.5
+      tension > 0.65
+        ? Math.sin(performance.now() * 0.095) * (tension - 0.65) * 11
+        : state === GAME_STATES.BITE
+        ? Math.sin(performance.now() * 0.09) * 3.8
+        : nibbleTremor > 0.12
+        ? Math.sin(performance.now() * 0.08) * nibbleTremor * 3.4
         : 0;
 
-    const color = state === GAME_STATES.REELING ? tensionToLineColor(tension) : 'rgba(242, 250, 255, 0.85)';
+    const color = hsActive && !hs.isSpook
+      ? '#fff7cc'
+      : state === GAME_STATES.REELING
+      ? tensionToLineColor(tension)
+      : state === GAME_STATES.BITE
+      ? '#fef08a'
+      : 'rgba(242, 250, 255, 0.85)';
 
     ctx.save();
-    if (state === GAME_STATES.REELING && tension > 0.72) {
-      ctx.shadowColor = 'rgba(255, 48, 60, 0.9)';
-      ctx.shadowBlur = 8 + (tension - 0.72) * 18;
+    if ((state === GAME_STATES.REELING && tension > 0.7) || state === GAME_STATES.BITE || hsActive) {
+      ctx.shadowColor = hsActive || state === GAME_STATES.BITE ? 'rgba(255, 224, 110, 0.9)' : 'rgba(255, 48, 60, 0.9)';
+      ctx.shadowBlur = hsActive ? 12 * hsFade : state === GAME_STATES.BITE ? 9 : 8 + (tension - 0.7) * 18;
     }
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = state === GAME_STATES.REELING ? 1.5 + tension * 1.4 : 1.35;
+    ctx.lineWidth =
+      hsActive
+        ? 2.2 + hsFade * 1.4
+        : state === GAME_STATES.REELING
+        ? 1.55 + tension * 1.45
+        : state === GAME_STATES.BITE
+        ? 1.9
+        : 1.35;
     ctx.beginPath();
     ctx.moveTo(rodGeom.tipX, rodGeom.tipY);
     ctx.quadraticCurveTo(midX + vibX, midY, endX, endY);
     ctx.stroke();
+
+    // Glistening water droplets ripping off the snapping fishing line during Hookset (especially vivid in Góc 1 & Góc 2!)
+    if (hsActive && hsFade > 0.1 && (isFirstPerson || angBlend > 0.35)) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(230, 252, 255, ${(hsFade * 0.9).toFixed(2)})`;
+      for (let i = 1; i <= 7; i++) {
+        const t = i / 8;
+        const p = this._quadBezier(rodGeom.tipX, rodGeom.tipY, midX + vibX, midY, endX, endY, t);
+        const lift = (1 - hsFade) * (16 + (i % 3) * 10);
+        const jitterX = Math.sin(i * 3.7 + hsFade * 9) * (6 + (1 - hsFade) * 10);
+        ctx.beginPath();
+        ctx.arc(p.x + jitterX, p.y - lift, 1.7 + (i % 2) * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
   _drawFishingRod(ctx, g, rodTier, reelTier, physics, state, firstPerson = false, activeRodSkin = 'default') {
+    // Sleek motion-blur whip trail behind snapping rod tip on Hookset ("Giật phao")!
+    const trail = physics.hookset?.tipTrail;
+    if (physics.hookset?.active && trail && trail.length >= 2) {
+      const fade = 1 - clamp(physics.hookset.elapsed / Math.max(0.05, physics.hookset.duration), 0, 1);
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) {
+        const frac = i / (trail.length - 1);
+        ctx.strokeStyle = physics.hookset.isSpook
+          ? `rgba(255, 196, 130, ${(frac * fade * 0.45).toFixed(3)})`
+          : `rgba(255, 240, 160, ${(frac * fade * 0.65).toFixed(3)})`;
+        ctx.lineWidth = (firstPerson ? 5.5 : 3.8) * frac;
+        ctx.beginPath();
+        ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+        ctx.lineTo(trail[i].x, trail[i].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const dragSpinning = state === GAME_STATES.REELING && Boolean(physics.fight.isSurging) && !physics.fight.isReeling;
     const spinAngle =
       state === GAME_STATES.REELING && physics.fight.isReeling
-        ? performance.now() * 0.028
+        ? performance.now() * 0.032
+        : dragSpinning
+        ? -performance.now() * 0.044 // Fish screaming line backward off the drag spool!
         : state === GAME_STATES.RETRIEVING
-        ? performance.now() * 0.034
+        ? performance.now() * 0.036
         : 0.4;
     const scale = firstPerson ? 1.55 : lerp(1.0, 0.78, this.angBlend || 0);
     drawDetailedFishingRod(ctx, g, {
@@ -1288,6 +1653,7 @@ export class WorldRenderer {
       activeRodSkin,
       showReel: true,
       guideSide: this.angBlend >= 0.48 ? -1 : 1,
+      dragSpinning,
     });
   }
 

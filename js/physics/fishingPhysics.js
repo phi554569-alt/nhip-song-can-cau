@@ -44,6 +44,10 @@ export class FishingPhysics {
       vy: 0,
       bobPhase: 0,
       dipOffset: 0,
+      tilt: 0, // Lateral tilt angle (rad) during bait tug / bite plunge
+      tugDirX: 0,
+      tugDirY: 0,
+      submergeDepth: 0, // 0 surface .. 1 deeply dragged underwater
       tremor: 0,
       submerged: false,
       depthNorm: 0.5,
@@ -80,6 +84,29 @@ export class FishingPhysics {
       timer: 0,
       windowDuration: 1.5,
       rippleTimer: 0,
+      plungeDirX: 1,
+      plungeDirY: -0.3,
+      plungeOffset: 0,
+      impactFlash: 0,
+    };
+
+    // Dedicated Hookset ("Giật phao") explosive strike-snap animation state
+    this.hookset = {
+      active: false,
+      elapsed: 0,
+      duration: 0.48,
+      wx: 0.5,
+      wy: 0.5,
+      power: 1.0,
+      dir: 1,
+      isSpook: false,
+      tipTrail: [],
+    };
+
+    // Subtle bounded spring camera trauma for Góc 1 & Góc 2 bite/hookset/surge punch
+    this.cameraKick = {
+      trauma: 0,
+      phase: 0,
     };
 
     // Reeling (Threshold Fight) state
@@ -109,6 +136,9 @@ export class FishingPhysics {
       isReeling: false,
       rodSteer: 0, // -1 left .. +1 right
       peakTension: 0.3,
+      wakeTrail: [], // Persistent whitewater V-wake ribbon behind running fish
+      wakeTimer: 0,
+      headShake: 0, // Rhythmic head-shake pulse transmitted up line to rod tip
       breach: {
         active: false,
         elapsed: 0,
@@ -151,6 +181,7 @@ export class FishingPhysics {
       angleOffset: 0,   // Lateral swing driven by mouse X & fish direction
       pitchOffset: 0,   // Vertical lift/lower driven by mouse Y
       castSwing: 0,     // -1 backswing .. +1 forward flick
+      tipTwitch: 0,     // Elastic tip whip/nibble flex pulse
       vibration: 0,
     };
 
@@ -417,6 +448,11 @@ export class FishingPhysics {
     this.wait.stalkerShadow = null;
     this.wait.twitchBonus = 0;
     this.bobber.tremor = 0;
+    this.bobber.tilt = 0;
+    this.bobber.tugDirX = 0;
+    this.bobber.tugDirY = 0;
+    this.bobber.submergeDepth = 0;
+    this.rod.tipTwitch = 0;
     this.rod.targetBend = 0.06;
   }
 
@@ -467,12 +503,23 @@ export class FishingPhysics {
     this.wait.fakeBiteTimer = 0;
     this.wait.rolledCatch = null;
     this.bobber.tremor = 0;
-    this.bobber.dipOffset = -6;
-    this.rod.castSwing = -0.62;
-    this.rod.targetBend = 0.28;
+    this.bobber.tilt = -0.55;
+    this.bobber.dipOffset = -9;
+    this.rod.castSwing = -0.82;
+    this.rod.tipTwitch = 0.45;
+    this.rod.targetBend = 0.34;
+    this.hookset.active = true;
+    this.hookset.elapsed = 0;
+    this.hookset.duration = 0.34;
+    this.hookset.wx = bx;
+    this.hookset.wy = by;
+    this.hookset.power = 0.65;
+    this.hookset.isSpook = true;
+    this.hookset.tipTrail = [];
+    this.cameraKick.trauma = Math.max(this.cameraKick.trauma, 0.28);
 
     waterSim?.disturb(bx, by, 4.6, 1.45);
-    this.spawnSplashParticles(bx, by, 13, 0.95);
+    this.spawnSplashParticles(bx, by, 15, 1.0);
     this.spawnRing(bx, by, 'rgba(255, 165, 110, 0.82)', 48);
     this.spawnCallout(bx, by, '💨 Giật sớm! Cá hoảng bỏ đi', '#ffb480', 1.45);
   }
@@ -487,6 +534,10 @@ export class FishingPhysics {
     this.bobber.depthNorm = this.getDepthAt(this.bobber.wy, rigMode);
     this.bobber.bobPhase += dt * 3.1;
     this.bobber.dipOffset = lerp(this.bobber.dipOffset, 0, Math.min(1, dt * 6));
+    this.bobber.tilt = lerp(this.bobber.tilt || 0, 0, Math.min(1, dt * 5.2));
+    this.bobber.tugDirX = lerp(this.bobber.tugDirX || 0, 0, Math.min(1, dt * 5.5));
+    this.bobber.tugDirY = lerp(this.bobber.tugDirY || 0, 0, Math.min(1, dt * 5.5));
+    this.bobber.submergeDepth = lerp(this.bobber.submergeDepth || 0, 0, Math.min(1, dt * 7));
     this.bobber.tremor = Math.max(0, (this.bobber.tremor || 0) - dt * 2.1);
     if (this.wait.fakeBiteTimer > 0) {
       this.wait.fakeBiteTimer = Math.max(0, this.wait.fakeBiteTimer - dt);
@@ -592,12 +643,13 @@ export class FishingPhysics {
     } else if (this.wait.stage === 'nibbling') {
       const stalker = this.wait.stalkerShadow;
       if (stalker) {
-        // Circle/nudge right around the bait
+        // Visibly dart in to peck/pull the bait, then back off slightly between nibbles!
         const angleToBobber = Math.atan2(this.bobber.wy - stalker.wy, this.bobber.wx - stalker.wx);
-        stalker.angle = this._lerpAngle(stalker.angle, angleToBobber, Math.min(1, dt * 5));
-        stalker.wx = lerp(stalker.wx, this.bobber.wx - Math.cos(stalker.angle) * 0.025, Math.min(1, dt * 3));
-        stalker.wy = lerp(stalker.wy, this.bobber.wy - Math.sin(stalker.angle) * 0.025, Math.min(1, dt * 3));
-        stalker.swimPhase += dt * 9;
+        stalker.angle = this._lerpAngle(stalker.angle, angleToBobber, Math.min(1, dt * 6.5));
+        const peckDist = this.bobber.tremor > 0.25 ? 0.008 : 0.032;
+        stalker.wx = lerp(stalker.wx, this.bobber.wx - Math.cos(stalker.angle) * peckDist, Math.min(1, dt * 5.5));
+        stalker.wy = lerp(stalker.wy, this.bobber.wy - Math.sin(stalker.angle) * peckDist, Math.min(1, dt * 5.5));
+        stalker.swimPhase += dt * (this.bobber.tremor > 0.25 ? 18 : 9);
       }
 
       this.wait.nibbleCooldown -= dt;
@@ -638,11 +690,18 @@ export class FishingPhysics {
           // Tricky irregular fake-bite cadence (0.52s .. 1.85s) so you must stay sharp!
           this.wait.nibbleCooldown = 0.52 + Math.random() * (0.85 + tier * 0.12);
           this.wait.fakeBiteTimer = 0.88;
-          // Fake bite: bobber trembles & dips slightly WITHOUT submerging!
-          this.bobber.dipOffset = 4.6 + Math.random() * 2.2;
+          // Lifelike bait tug: bobber tilts sharply, dips & sends elastic micro-twitch up to rod tip!
+          const tugSign = stalker ? Math.sign(stalker.wx - this.bobber.wx) || (Math.random() > 0.5 ? 1 : -1) : Math.random() > 0.5 ? 1 : -1;
+          this.bobber.dipOffset = 6.2 + Math.random() * 2.8;
+          this.bobber.tilt = tugSign * (0.42 + Math.random() * 0.26);
+          this.bobber.tugDirX = tugSign * (0.7 + Math.random() * 0.35);
+          this.bobber.tugDirY = 0.25 + Math.random() * 0.35;
           this.bobber.tremor = 1.0;
-          waterSim.disturb(this.bobber.wx, this.bobber.wy, 2.9, 0.62);
-          this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(215, 245, 255, 0.55)', 25);
+          this.rod.tipTwitch = Math.max(this.rod.tipTwitch || 0, 0.28 + Math.random() * 0.16);
+          waterSim.disturb(this.bobber.wx, this.bobber.wy, 3.2, 0.72);
+          this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(215, 245, 255, 0.65)', 28);
+          this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(255, 232, 165, 0.45)', 16);
+          this.spawnSplashParticles(this.bobber.wx, this.bobber.wy, 4, 0.48);
           events.onNibble?.(this.wait.rolledCatch?.fish);
         } else {
           // Real-life sneaky nibbler: ~20% chance on finite bait a nibbler leaves after stealing bites (keeping wear on bait!)
@@ -722,32 +781,51 @@ export class FishingPhysics {
     );
     this.bite.timer = 0;
     this.bite.rippleTimer = 0;
+    const strikeAng = Math.random() * Math.PI * 2;
+    this.bite.plungeDirX = Math.cos(strikeAng) || 1;
+    this.bite.plungeDirY = Math.sin(strikeAng) * 0.5 - 0.2;
+    this.bite.plungeOffset = 0;
+    this.bite.impactFlash = 1.0;
 
     this.bobber.submerged = true;
-    this.bobber.dipOffset = 15;
-    this.rod.targetBend = 0.42;
+    this.bobber.submergeDepth = 1.0;
+    this.bobber.dipOffset = 18;
+    this.bobber.tilt = Math.sign(this.bite.plungeDirX || 1) * 0.95;
+    this.rod.targetBend = 0.62;
+    this.rod.tipTwitch = 0.58;
+    this.rod.vibration = 0.65;
+    this.cameraKick.trauma = Math.max(this.cameraKick.trauma, 0.52);
 
-    // Dramatic bite splash & shockwave ripple
-    waterSim.disturb(this.bobber.wx, this.bobber.wy, 6.2, 2.6);
-    this.spawnSplashParticles(this.bobber.wx, this.bobber.wy, 18, 1.25);
-    this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(255, 224, 118, 0.92)', 72);
-    this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(255, 255, 255, 0.85)', 52);
+    // Dramatic bite splash crown & expanding shockwave rings
+    waterSim.disturb(this.bobber.wx, this.bobber.wy, 6.6, 2.9);
+    this.spawnSplashParticles(this.bobber.wx, this.bobber.wy, 24, 1.38);
+    this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(255, 224, 118, 0.95)', 78);
+    this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(255, 255, 255, 0.9)', 54);
+    this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(125, 232, 255, 0.78)', 36);
   }
 
   updateBite(dt, waterSim) {
     this.bite.timer += dt;
+    this.bite.impactFlash = Math.max(0, (this.bite.impactFlash || 0) - dt * 3.4);
+    this.bite.plungeOffset = Math.min(1, this.bite.timer * 2.4);
+    // Rhythmic downward strike yanks on the rod tip while fish thrashes underwater!
+    this.rod.targetBend = 0.56 + Math.sin(this.bite.timer * 26) * 0.14;
+    this.rod.vibration = 0.55 + Math.abs(Math.sin(this.bite.timer * 22)) * 0.25;
+
     this.bite.rippleTimer -= dt;
     if (this.bite.rippleTimer <= 0) {
-      this.bite.rippleTimer = 0.22;
-      waterSim.disturb(this.bobber.wx, this.bobber.wy, 4.4, 1.45);
-      this.spawnSplashParticles(this.bobber.wx, this.bobber.wy, 5, 0.7);
+      this.bite.rippleTimer = 0.16;
+      waterSim.disturb(this.bobber.wx, this.bobber.wy, 4.8, 1.65);
+      this.spawnSplashParticles(this.bobber.wx, this.bobber.wy, 7, 0.85);
+      this.spawnRing(this.bobber.wx, this.bobber.wy, 'rgba(235, 250, 255, 0.72)', 46);
     }
 
-    // Keep stalker thrashing right under bobber
+    // Keep stalker violently thrashing & lunging beneath plunging bobber
     if (this.wait.stalkerShadow) {
-      this.wait.stalkerShadow.wx = this.bobber.wx + Math.sin(this.bite.timer * 32) * 0.008;
-      this.wait.stalkerShadow.wy = this.bobber.wy + Math.cos(this.bite.timer * 28) * 0.006;
-      this.wait.stalkerShadow.swimPhase += dt * 24;
+      this.wait.stalkerShadow.wx = this.bobber.wx + this.bite.plungeDirX * 0.014 * this.bite.plungeOffset + Math.sin(this.bite.timer * 34) * 0.012;
+      this.wait.stalkerShadow.wy = this.bobber.wy + this.bite.plungeDirY * 0.01 * this.bite.plungeOffset + Math.cos(this.bite.timer * 29) * 0.009;
+      this.wait.stalkerShadow.angle += Math.sin(this.bite.timer * 24) * dt * 8;
+      this.wait.stalkerShadow.swimPhase += dt * 30;
     }
 
     if (this.bite.timer >= this.bite.windowDuration) {
@@ -758,6 +836,8 @@ export class FishingPhysics {
         this.wait.stalkerShadow = null;
       }
       this.bobber.submerged = false;
+      this.bobber.submergeDepth = 0;
+      this.rod.vibration = 0;
       return { expired: true };
     }
     return { expired: false, progress: this.bite.timer / this.bite.windowDuration };
@@ -807,6 +887,9 @@ export class FishingPhysics {
     this.fight.isReeling = false;
     this.fight.rodSteer = 0;
     this.fight.peakTension = 0.34;
+    this.fight.wakeTrail = [{ wx: this.fight.wx, wy: this.fight.wy, vx: this.fight.vx, vy: this.fight.vy, age: 0, maxAge: 0.85, surging: true }];
+    this.fight.wakeTimer = 0;
+    this.fight.headShake = 1.0;
     this.fight.breach = {
       active: false,
       elapsed: 0,
@@ -825,9 +908,32 @@ export class FishingPhysics {
     r.lastResult = null;
     r.resultTimer = 0;
 
+    // Trigger explosive Hookset ("Giật phao") rod-whip & splash geyser!
+    this.hookset.active = true;
+    this.hookset.elapsed = 0;
+    this.hookset.duration = 0.48;
+    this.hookset.wx = this.fight.wx;
+    this.hookset.wy = this.fight.wy;
+    this.hookset.power = clamp(0.8 + fp.strength * 0.34, 0.85, 1.38);
+    this.hookset.dir = Math.sign(this.fight.vx) || 1;
+    this.hookset.isSpook = false;
+    this.hookset.tipTrail = [];
+
+    this.rod.castSwing = -1.18;
+    this.rod.targetBend = 0.96;
+    this.rod.tipTwitch = 0.72;
+    this.rod.vibration = 0.88;
+    this.cameraKick.trauma = Math.max(this.cameraKick.trauma, 0.72);
+
     this.bobber.submerged = true;
-    waterSim.disturb(this.fight.wx, this.fight.wy, 6.0, 2.4);
-    this.spawnSplashParticles(this.fight.wx, this.fight.wy, 16, 1.1);
+    waterSim.disturb(this.fight.wx, this.fight.wy, 7.2, 3.1);
+    this.spawnSplashParticles(this.fight.wx, this.fight.wy, 28, 1.48);
+    this.spawnRing(this.fight.wx, this.fight.wy, 'rgba(255, 224, 102, 0.95)', 82);
+    this.spawnRing(this.fight.wx, this.fight.wy, 'rgba(125, 238, 255, 0.88)', 58);
+    this.spawnRing(this.fight.wx, this.fight.wy, 'rgba(255, 255, 255, 0.92)', 38);
+    if (!fish.isJunk) {
+      this.spawnCallout(this.fight.wx, this.fight.wy, '⚡ GIẬT DÍNH!', '#ffe066', 0.95);
+    }
   }
 
   /**
@@ -1313,15 +1419,49 @@ export class FishingPhysics {
       f.slackTimer = Math.max(0, (f.slackTimer || 0) - dt * 2.4);
     }
 
-    // 7. Continuous ripples & spray during battle
+    // 7. Continuous ripples, V-wake trail & directional rooster-tail spray during battle!
+    f.wakeTimer = (f.wakeTimer || 0) - dt;
+    if (f.wakeTimer <= 0) {
+      f.wakeTimer = f.isSurging ? 0.032 : 0.052;
+      if (!Array.isArray(f.wakeTrail)) f.wakeTrail = [];
+      f.wakeTrail.push({
+        wx: f.wx,
+        wy: f.wy,
+        vx: f.vx,
+        vy: f.vy,
+        age: 0,
+        maxAge: f.isSurging ? 0.95 : 0.72,
+        surging: f.isSurging,
+      });
+      if (f.wakeTrail.length > 20) f.wakeTrail.shift();
+    }
+
     f.splashTimer -= dt;
-    const rippleInterval = f.isSurging ? 0.08 : 0.16;
+    const rippleInterval = f.isSurging ? 0.065 : newSpeed > 0.09 ? 0.11 : 0.16;
     if (f.splashTimer <= 0) {
       f.splashTimer = rippleInterval;
-      waterSim.disturb(f.wx, f.wy, f.isSurging ? 4.8 : 3.1, f.isSurging ? 1.75 : 0.72);
-      if (f.isSurging || (isReeling && Math.random() < 0.45)) {
-        this.spawnSplashParticles(f.wx, f.wy, f.isSurging ? 7 : 3, f.isSurging ? 0.95 : 0.55);
+      waterSim.disturb(f.wx, f.wy, f.isSurging ? 5.2 : 3.4, f.isSurging ? 1.95 : 0.84);
+      if (f.isSurging || newSpeed > 0.075 || (isReeling && Math.random() < 0.5)) {
+        // Directional rooster-tail water spray kicked opposite the running fish!
+        this.spawnDirectionalSpray(
+          f.wx,
+          f.wy,
+          -f.vx,
+          -f.vy,
+          f.isSurging ? 9 : 4,
+          f.isSurging ? 1.12 : 0.68
+        );
       }
+      if (f.isSurging) {
+        this.spawnRing(f.wx, f.wy, 'rgba(255, 164, 118, 0.62)', 48);
+      }
+    }
+
+    // Rhythmic head-shake pulse synced to fish tail beats & surges (drives Góc 1 & Góc 2 rod throb!)
+    const targetShake = f.isSurging ? 1.0 : clamp(newSpeed * 4.5 + f.tension * 0.45, 0.15, 0.85);
+    f.headShake = lerp(f.headShake || 0, targetShake, Math.min(1, dt * 8));
+    if (f.isSurging && f.tension > 0.72) {
+      this.cameraKick.trauma = Math.max(this.cameraKick.trauma, clamp((f.tension - 0.65) * 0.65, 0, 0.34));
     }
 
     // 7b. Periodic Species-Specific Rhythm Input ("Nhịp kéo") during calm/steady battle windows
@@ -1431,13 +1571,21 @@ export class FishingPhysics {
   resetToIdle() {
     this.bobber.active = false;
     this.bobber.submerged = false;
+    this.bobber.submergeDepth = 0;
+    this.bobber.tilt = 0;
     this.bobber.tremor = 0;
     this.fight.active = false;
+    this.fight.wakeTrail = [];
+    this.fight.headShake = 0;
     this.fight.rhythm.active = false;
+    this.hookset.active = false;
+    this.hookset.tipTrail = [];
+    this.cameraKick.trauma = 0;
     this.wait.stage = 'idle';
     this.wait.fakeBiteTimer = 0;
     this.rod.targetBend = 0;
     this.rod.vibration = 0;
+    this.rod.tipTwitch = 0;
     this.rod.castSwing = 0;
     this.netAction.caughtPending = false;
     if (this.wait.stalkerShadow) {
@@ -1464,17 +1612,40 @@ export class FishingPhysics {
       }
     }
 
-    // Smooth rod bend, swing & mouse-driven lateral/pitch rod tracking
+    // Smooth rod bend, swing, hookset whip decay, camera trauma & mouse-driven lateral/pitch rod tracking
     this.rod.bend = lerp(this.rod.bend, this.rod.targetBend, Math.min(1, dt * 11));
+    this.rod.tipTwitch = Math.max(0, (this.rod.tipTwitch || 0) - dt * 2.6);
+    if (this.hookset?.active) {
+      this.hookset.elapsed += dt;
+      if (this.hookset.elapsed >= this.hookset.duration) {
+        this.hookset.active = false;
+      }
+    }
+    if (this.cameraKick) {
+      this.cameraKick.phase += dt * 42;
+      this.cameraKick.trauma = Math.max(0, this.cameraKick.trauma - dt * 1.9);
+    }
+    // Age & prune running fish whitewater wake trail
+    if (Array.isArray(this.fight.wakeTrail) && this.fight.wakeTrail.length) {
+      for (let i = this.fight.wakeTrail.length - 1; i >= 0; i--) {
+        this.fight.wakeTrail[i].age += dt;
+        if (this.fight.wakeTrail[i].age >= this.fight.wakeTrail[i].maxAge) {
+          this.fight.wakeTrail.splice(i, 1);
+        }
+      }
+    }
     if (state !== GAME_STATES.REELING) {
       const targetAngle = clamp((this.aim.wx - this.anglerPos.wx) * 1.25, -0.82, 0.82);
       const targetPitch = clamp((0.52 - this.aim.wy) * 0.75, -0.35, 0.45);
       this.rod.angleOffset = lerp(this.rod.angleOffset, targetAngle, Math.min(1, dt * 10));
       this.rod.pitchOffset = lerp(this.rod.pitchOffset, targetPitch, Math.min(1, dt * 10));
+    } else {
+      // Smoothly recover castSwing recoil after hookset snap / rhythm pull!
+      this.rod.castSwing = lerp(this.rod.castSwing, 0, Math.min(1, dt * 5.8));
     }
-    if (state === GAME_STATES.IDLE) {
+    if (state === GAME_STATES.IDLE || state === GAME_STATES.WAITING) {
       this.rod.castSwing = lerp(this.rod.castSwing, 0, Math.min(1, dt * 6));
-      this.rod.vibration = 0;
+      if (state === GAME_STATES.IDLE) this.rod.vibration = 0;
     }
 
     // Groundbait nests slowly dissolve
@@ -1596,6 +1767,30 @@ export class FishingPhysics {
         life: 0,
         maxLife: 0.32 + Math.random() * 0.34,
         color: Math.random() > 0.28 ? 'rgba(235, 250, 255, 0.9)' : 'rgba(170, 228, 250, 0.78)',
+      });
+    }
+  }
+
+  /** Spawns directional rooster-tail water spray droplets kicking away from a fast-running fish! */
+  spawnDirectionalSpray(wx, wy, dirX, dirY, count = 6, scale = 1.0) {
+    const len = Math.hypot(dirX, dirY) || 1;
+    const nx = dirX / len;
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 0.9;
+      const vx = (nx * (70 + Math.random() * 95) + spread * 48) * scale;
+      const vy = -(58 + Math.random() * 110) * scale;
+      this.particles.push({
+        wx,
+        wy,
+        x: (Math.random() - 0.5) * 6,
+        y: 0,
+        vx,
+        vy,
+        gravity: 330,
+        radius: (1.5 + Math.random() * 2.4) * scale,
+        life: 0,
+        maxLife: 0.28 + Math.random() * 0.28,
+        color: Math.random() > 0.3 ? 'rgba(240, 252, 255, 0.92)' : 'rgba(155, 226, 250, 0.8)',
       });
     }
   }

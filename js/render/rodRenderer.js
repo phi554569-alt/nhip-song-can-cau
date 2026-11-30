@@ -58,6 +58,7 @@ export function drawDetailedFishingRod(
     activeRodSkin = 'default',
     showReel = true,
     guideSide = 1,
+    dragSpinning = false,
   }
 ) {
   if (!rodTier) return;
@@ -321,7 +322,18 @@ export function drawDetailedFishingRod(
     ctx.fill();
     ctx.stroke();
 
-    // Inner metallic spool with wound fishing line sheen
+    // Inner metallic spool with wound fishing line sheen (+ hot amber drag glow when fish strips line!)
+    if (dragSpinning) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(251, 146, 60, 0.92)';
+      ctx.shadowBlur = firstPerson ? 14 : 9;
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = firstPerson ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(hubX, hubY, reelR * 0.88, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = rp.spool;
     ctx.beginPath();
     ctx.arc(hubX, hubY, reelR * 0.56, 0, Math.PI * 2);

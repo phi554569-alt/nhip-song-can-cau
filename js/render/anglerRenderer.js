@@ -108,18 +108,29 @@ export class AnglerRenderer {
     this.t += dt;
     const mods = status.getModifiers();
     const f = physics.fight;
+    const hs = physics.hookset;
+    const hsActive = Boolean(hs?.active);
+    const hsProg = hsActive ? clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) : 0;
+    const hsArc = hsActive ? Math.sin(hsProg * Math.PI) : 0;
+    const nibbleTremor = state === 'WAITING' ? (physics.bobber?.tremor || 0) : 0;
 
     let target = 0;
     switch (state) {
       case 'CHARGING': target = -0.9 - physics.castPower * 0.3; break;
       case 'FLYING': target = 1.0; break;
-      case 'WAITING': target = 0.1; break;
-      case 'BITE': target = -1.1; break;
-      case 'REELING': target = -0.45 - f.tension * 0.6; break;
-      case 'RETRIEVING': target = -0.2; break;
+      case 'WAITING': target = 0.1 + nibbleTremor * 0.24; break;
+      case 'BITE': target = 0.42 + Math.sin((physics.bite?.timer || 0) * 24) * 0.16; break;
+      case 'REELING': {
+        const pump = f.isReeling ? Math.sin(this.t * 8.5) * 0.16 : 0;
+        const surgeBrace = f.isSurging ? -0.34 : 0;
+        target = -0.52 - f.tension * 0.68 + surgeBrace + pump - hsArc * 1.15 * (hs?.power || 1);
+        break;
+      }
+      case 'RETRIEVING': target = -0.2 - hsArc * 0.65; break;
       default: target = 0;
     }
-    this.lean += (target - this.lean) * Math.min(1, dt * (state === 'FLYING' || state === 'BITE' ? 14 : 7));
+    const leanRate = state === 'FLYING' || state === 'BITE' || hsActive ? 18 : 8.5;
+    this.lean += (target - this.lean) * Math.min(1, dt * leanRate);
     const droopTarget = mods.level === 'exhausted' ? 1.6 : mods.level === 'tired' ? 1 : 0;
     this.droop += (droopTarget - this.droop) * Math.min(1, dt * 3);
 
@@ -134,6 +145,12 @@ export class AnglerRenderer {
       state,
       tension: state === 'REELING' ? f.tension : 0,
       isReeling: state === 'REELING' && f.isReeling,
+      isSurging: state === 'REELING' && Boolean(f.isSurging),
+      headShake: state === 'REELING' ? (f.headShake || 0) : 0,
+      swimPhase: f.swimPhase || 0,
+      hooksetArc: hsArc,
+      hooksetPower: hs?.power || 1,
+      nibbleTremor,
       level: mods.level,
       issues: mods.issues,
       outfit: pickOutfit(zone, atmosphere),
@@ -273,11 +290,20 @@ export class AnglerRenderer {
     const { ax, fy, s, angBlend } = this._base();
     const walkBob = this.info.moving ? Math.abs(Math.sin(this.info.walkPhase)) * 2.8 * s : 0;
     const sitDrop = this.sitBlend * 15 * s;
+    const hsLift = (this.info.hooksetArc || 0) * 14 * s * (this.info.hooksetPower || 1);
+    const biteYank = this.info.state === 'BITE' ? 4.5 * s : 0;
+    const fightThrob =
+      this.info.state === 'REELING'
+        ? Math.sin(this.info.swimPhase || 0) * (this.info.headShake || 0) * 2.4 * s
+        : 0;
     if (angBlend >= 0.48) {
-      // Side profile facing RIGHT: rod butt held right in front of angler's torso
-      return { x: ax + 24 * s + this.lean * 6 * s, y: fy - 46 * s + sitDrop - walkBob };
+      // Side profile facing RIGHT: grip lifts & pulls back vividly on Hookset, dips on Bite, throbs during Fight!
+      return {
+        x: ax + 24 * s + this.lean * 7.5 * s + biteYank - hsLift * 0.45,
+        y: fy - 46 * s + sitDrop - walkBob - hsLift + biteYank * 0.5 + fightThrob,
+      };
     }
-    return { x: ax + 24 * s + this.lean * 5 * s, y: fy - 52 * s + sitDrop - walkBob };
+    return { x: ax + 24 * s + this.lean * 5 * s, y: fy - 52 * s + sitDrop - walkBob - hsLift * 0.5 };
   }
 
   /** Position of the rod butt grip in 1st-person view (bottom-right foreground). */
@@ -286,10 +312,16 @@ export class AnglerRenderer {
     const s = this.s;
     const walkBob = this.info.moving ? Math.abs(Math.sin(this.info.walkPhase)) * 6.5 * s : 0;
     const walkSway = this.info.moving ? Math.sin(this.info.walkPhase) * 5.0 * s : 0;
-    const leanPull = this.lean * 8 * s;
+    const leanPull = this.lean * 9 * s;
+    const hsLift = (this.info.hooksetArc || 0) * 34 * s * (this.info.hooksetPower || 1);
+    const biteDrop = this.info.state === 'BITE' ? 11 * s : 0;
+    const fightPump =
+      this.info.state === 'REELING'
+        ? Math.sin(this.info.swimPhase || 0) * (this.info.headShake || 0) * 4.5 * s
+        : 0;
     return {
-      x: L.width * 0.67 + rodAngle * 68 * s + walkSway,
-      y: L.height + 16 * s - rodPitch * 22 * s - walkBob - leanPull * 0.4,
+      x: L.width * 0.67 + rodAngle * 68 * s + walkSway + hsLift * 0.35,
+      y: L.height + 16 * s - rodPitch * 22 * s - walkBob - leanPull * 0.45 - hsLift + biteDrop + fightPump,
     };
   }
 
@@ -1302,13 +1334,17 @@ export class AnglerRenderer {
     const gripPos = quad(rodGeom.buttX, rodGeom.buttY, rodGeom.ctrlX, rodGeom.ctrlY, rodGeom.tipX, rodGeom.tipY, 0.09);
     const armRBase = { x: L.width * 0.86, y: L.height + 56 * s };
 
-    // Left hand turns the spinning reel crank mounted near t=0.21 (unless actively wielding the net!)
+    // Left hand turns the spinning reel crank mounted near t=0.21 (or backs off slightly when drag screams on surge!)
     const reelPos = quad(rodGeom.buttX, rodGeom.buttY, rodGeom.ctrlX, rodGeom.ctrlY, rodGeom.tipX, rodGeom.tipY, 0.21);
     const hub = { x: reelPos.x - 14, y: reelPos.y + 6 };
     let ang = 0.4;
-    if (c.state === 'REELING' && c.isReeling) ang = performance.now() * 0.028;
-    else if (c.state === 'RETRIEVING') ang = performance.now() * 0.034;
-    const handL = { x: hub.x + Math.cos(ang) * 11, y: hub.y + Math.sin(ang) * 11 };
+    if (c.state === 'REELING' && c.isReeling) ang = performance.now() * 0.032;
+    else if (c.state === 'RETRIEVING') ang = performance.now() * 0.036;
+    else if (c.state === 'BITE') ang = 0.4 + Math.sin(performance.now() * 0.05) * 0.28;
+    const dragBackoff = c.state === 'REELING' && c.isSurging && !c.isReeling ? 1 : 0;
+    const handL = dragBackoff
+      ? { x: hub.x - 24 * s, y: hub.y + 18 * s + Math.sin(performance.now() * 0.03) * 3 * s }
+      : { x: hub.x + Math.cos(ang) * 11, y: hub.y + Math.sin(ang) * 11 };
     const armLBase = { x: L.width * 0.28, y: L.height + 64 * s };
 
     ctx.save();
@@ -1850,14 +1886,27 @@ export class AnglerRenderer {
 
     this._drawSideHat(ctx, hx, hy, s, o, k);
 
-    // Sweat drops when tired or straining
-    if (c.level !== 'ok' || c.tension > 0.85) {
+    // Sweat drops & dynamic strain marks when tired, hooking hard, or battling a surging fish!
+    if (c.level !== 'ok' || c.tension > 0.72 || c.isSurging || (c.hooksetArc || 0) > 0.25) {
       for (let i = 0; i < 2; i++) {
-        const phase = (this.t * 1.2 + i * 0.5) % 1;
+        const phase = (this.t * 1.4 + i * 0.5) % 1;
         ctx.fillStyle = `rgba(170, 220, 255, ${(1 - phase).toFixed(2)})`;
         ctx.beginPath();
         ctx.ellipse(hx + (6 + i * 5) * s, hy - 5 * s + phase * 15 * s, 1.7 * s, 2.7 * s, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+    if ((c.hooksetArc || 0) > 0.18) {
+      // Crisp side-profile kinetic effort lines behind angler on explosive hookset!
+      ctx.strokeStyle = `rgba(255, 232, 130, ${(c.hooksetArc * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 2.2 * s;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const ly = topY - (4 - i * 10) * s;
+        ctx.beginPath();
+        ctx.moveTo(topX - 18 * s, ly);
+        ctx.lineTo(topX - (28 + i * 3) * s, ly - 4 * s);
+        ctx.stroke();
       }
     }
     ctx.restore();
@@ -1935,9 +1984,13 @@ export class AnglerRenderer {
 
     const reel = quad(rodGeom.buttX, rodGeom.buttY, rodGeom.ctrlX, rodGeom.ctrlY, rodGeom.tipX, rodGeom.tipY, 0.14);
     let ang = 0.4;
-    if (c.state === 'REELING' && c.isReeling) ang = performance.now() * 0.025;
-    else if (c.state === 'RETRIEVING') ang = performance.now() * 0.032;
-    const handCrank = { x: reel.x + Math.cos(ang) * 6 * s, y: reel.y + 4 * s + Math.sin(ang) * 6 * s };
+    if (c.state === 'REELING' && c.isReeling) ang = performance.now() * 0.032;
+    else if (c.state === 'RETRIEVING') ang = performance.now() * 0.035;
+    else if (c.state === 'BITE') ang = 0.4 + Math.sin(performance.now() * 0.05) * 0.3;
+    const dragBackoff = c.state === 'REELING' && c.isSurging && !c.isReeling;
+    const handCrank = dragBackoff
+      ? { x: reel.x - 8 * s, y: reel.y + 8 * s }
+      : { x: reel.x + Math.cos(ang) * 6.5 * s, y: reel.y + 4 * s + Math.sin(ang) * 6.5 * s };
 
     ctx.save();
     ctx.lineCap = 'round';
