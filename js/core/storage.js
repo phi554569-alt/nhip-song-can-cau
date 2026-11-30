@@ -21,7 +21,7 @@ function createStarterTickets() {
 export function createDefaultSave() {
   return {
     version: 2,
-    coins: 10000,
+    coins: 100000,
     xp: 0,
     level: 1,
     currentZone: 'calm_lake',
@@ -96,7 +96,7 @@ export function createDefaultSave() {
       lastFedAt: 0,
     },
     story: {}, // zoneId -> { stageIdx, progress, completed }
-    session: { lowWarnedByZone: {}, introAllMapsGranted: true, gift10kGranted: true },
+    session: { lowWarnedByZone: {}, introAllMapsGranted: true, gift10kGranted: true, starter100kGranted: true },
     angler: { hunger: 90, thirst: 90, energy: 95 },
     journal: {
       // fishId: { count, bestSizeCm, bestWeightKg, firstCaughtAt }
@@ -269,6 +269,16 @@ export function loadSaveData() {
       merged.stats.totalCoinsEarned = (merged.stats.totalCoinsEarned || 0) + 10000;
       merged.session.gift10kGranted = true;
       merged.session.gift10kJustGranted = true;
+    }
+    // One-time upgrade ensuring existing v2 saves start with at least 100,000 xu
+    if (wasV2 && !rawParsed.session?.starter100kGranted) {
+      if ((merged.coins || 0) < 100000) {
+        const diff = 100000 - (merged.coins || 0);
+        merged.coins = 100000;
+        merged.stats.totalCoinsEarned = (merged.stats.totalCoinsEarned || 0) + diff;
+        merged.session.starter100kJustGranted = true;
+      }
+      merged.session.starter100kGranted = true;
     }
     if (!merged.unlockedZones.includes(merged.currentZone)) {
       merged.currentZone = 'calm_lake';

@@ -612,7 +612,12 @@ class FishingGame {
     window.addEventListener('resize', () => this._handleResize());
     window.addEventListener('beforeunload', () => this._persistSave());
 
-    if (this.save.session?.gift10kJustGranted) {
+    if (this.save.session?.starter100kJustGranted) {
+      delete this.save.session.starter100kJustGranted;
+      delete this.save.session.gift10kJustGranted;
+      this._persistSave();
+      setTimeout(() => this.ui.showToast('🎁 Đã nâng vàng khởi đầu lên 100.000 xu!', 'gold', 4200), 400);
+    } else if (this.save.session?.gift10kJustGranted) {
       delete this.save.session.gift10kJustGranted;
       this._persistSave();
       setTimeout(() => this.ui.showToast('🎁 Đã cộng +10.000 xu vào tài khoản của bạn!', 'gold', 4200), 400);
