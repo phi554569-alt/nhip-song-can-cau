@@ -48,7 +48,18 @@ export class AnglerRenderer {
     this.lean = 0;
     this.droop = 0;
     this.sitBlend = 1; // 1 = seated comfortably on folding stool inside the simple tent; 0 = standing/walking
-    this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1, sideFacing: 1, visible: true };
+    this.viewState = {
+      angBlend: 0,
+      tentPos: null,
+      anglerPos: null,
+      scaleMult: 1,
+      sideFacing: 1,
+      orbitYaw: 0,
+      orbitBlend: 0,
+      skip2DTent: false,
+      tentVisible: true,
+      visible: true,
+    };
     this.speechBubble = { text: '', until: 0 };
     this.info = {
       state: 'MENU',
@@ -80,7 +91,18 @@ export class AnglerRenderer {
   /** Syncs smooth 3D-projected dock anchor, distance scale & 360° orbit facing when viewing from Góc 90°. */
   setViewState(viewState = null) {
     if (!viewState) {
-      this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1, sideFacing: 1, visible: true };
+      this.viewState = {
+        angBlend: 0,
+        tentPos: null,
+        anglerPos: null,
+        scaleMult: 1,
+        sideFacing: 1,
+        orbitYaw: 0,
+        orbitBlend: 0,
+        skip2DTent: false,
+        tentVisible: true,
+        visible: true,
+      };
       return;
     }
     this.viewState = {
@@ -89,8 +111,21 @@ export class AnglerRenderer {
       anglerPos: viewState.anglerPos || null,
       scaleMult: viewState.scaleMult ?? 1,
       sideFacing: viewState.sideFacing < 0 ? -1 : 1,
+      orbitYaw: viewState.orbitYaw || 0,
+      orbitBlend: clamp(viewState.orbitBlend || 0, 0, 1),
+      skip2DTent: Boolean(viewState.skip2DTent),
+      tentVisible: viewState.tentVisible !== false,
       visible: viewState.visible !== false,
     };
+  }
+
+  /** True when the player orbited the 90° camera behind the pier (+36°..+144°), viewing the angler's back! */
+  isRearOrbitPose() {
+    return Boolean(
+      (this.viewState?.angBlend || 0) >= 0.48 &&
+      (this.viewState?.orbitBlend || 0) > 0.25 &&
+      Math.sin(this.viewState?.orbitYaw || 0) > 0.58
+    );
   }
 
   /** Returns normalized screen X (0..1) of the angler for responsive mouse rod steering across camera views. */
@@ -298,7 +333,7 @@ export class AnglerRenderer {
       this.info.state === 'REELING'
         ? Math.sin(this.info.swimPhase || 0) * (this.info.headShake || 0) * 2.4 * s
         : 0;
-    if (angBlend >= 0.48) {
+    if (angBlend >= 0.48 && !this.isRearOrbitPose()) {
       // Side profile facing toward the lake (+1 RIGHT or -1 LEFT when orbited 180°)!
       const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
       return {
@@ -335,7 +370,9 @@ export class AnglerRenderer {
    * tidy lakeside gear props beside the tent, and a comfortable folding camp chair.
    */
   drawTentBack(ctx) {
-    if (!this.layout || this.viewState?.visible === false) return;
+    if (!this.layout || this.viewState?.visible === false || this.viewState?.skip2DTent || this.viewState?.tentVisible === false) {
+      return;
+    }
     const { tx, ty, s, angBlend } = this._tentAnchor();
     const { ax, fy, s: curS } = this._base();
     if (angBlend >= 0.48) {
@@ -592,7 +629,9 @@ export class AnglerRenderer {
    * fairy lights / pennants, and staked guy-ropes (drawn AFTER angler body & arms).
    */
   drawTentFront(ctx) {
-    if (!this.layout || this.viewState?.visible === false) return;
+    if (!this.layout || this.viewState?.visible === false || this.viewState?.skip2DTent || this.viewState?.tentVisible === false) {
+      return;
+    }
     const { tx, ty, s, angBlend } = this._tentAnchor();
     if (angBlend >= 0.48) {
       this._drawSideTentFront(ctx, tx, ty, s);
@@ -920,7 +959,7 @@ export class AnglerRenderer {
   drawBody(ctx) {
     if (!this.layout || this.viewState?.visible === false) return;
     const { ax, fy, s, angBlend } = this._base();
-    if (angBlend >= 0.48) {
+    if (angBlend >= 0.48 && !this.isRearOrbitPose()) {
       this._drawSideBody(ctx, ax, fy, s);
       return;
     }
@@ -1268,7 +1307,7 @@ export class AnglerRenderer {
   drawArms(ctx, rodGeom) {
     if (!this.layout || this.viewState?.visible === false) return;
     const { ax, fy, s, angBlend } = this._base();
-    if (angBlend >= 0.48) {
+    if (angBlend >= 0.48 && !this.isRearOrbitPose()) {
       this._drawSideArms(ctx, rodGeom, ax, fy, s);
       return;
     }
@@ -1433,7 +1472,7 @@ export class AnglerRenderer {
       const { ax, fy, s, angBlend } = this._base();
       const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
       const sitDrop = clamp(this.sitBlend, 0, 1) * 16 * s;
-      originX = angBlend >= 0.48 ? ax + 10 * s * dir : ax - 16 * s;
+      originX = angBlend >= 0.48 && !this.isRearOrbitPose() ? ax + 10 * s * dir : ax - 16 * s;
       originY = fy - 72 * s + sitDrop;
       handleX = originX + (target.x - originX) * (0.24 + thrust * 0.12);
       handleY = originY + (target.y - originY) * (0.24 + thrust * 0.12) - lift * 16 * s;

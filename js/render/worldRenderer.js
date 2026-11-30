@@ -220,6 +220,19 @@ export class WorldRenderer {
       return { buttX, buttY, ctrlX: ctrlX3, ctrlY: ctrlY3, tipX: pullX, tipY: pullY };
     }
 
+    // When orbited directly behind the pier (+36°..+144°), smoothly use forward-extending rear rod geometry!
+    if (this.angler?.isRearOrbitPose?.()) {
+      const kScale = lerp(1, 0.72, angBlend);
+      return {
+        buttX,
+        buttY,
+        ctrlX: buttX + (ctrlX3 - buttX) * kScale,
+        ctrlY: buttY + (ctrlY3 - buttY) * kScale,
+        tipX: buttX + (pullX - buttX) * kScale,
+        tipY: buttY + (pullY - buttY) * kScale,
+      };
+    }
+
     // 90-degree side-profile rod geometry (Góc 2): sweeps dramatically out over the panoramic lake!
     // Automatically mirrors horizontal facing (+1 RIGHT / -1 LEFT) & adapts smoothly across full 360° camera orbit!
     const dir = this.sideFacing < 0 ? -1 : 1;
@@ -445,7 +458,7 @@ export class WorldRenderer {
       this.env.drawFloatingSurface(ctx, L.waterX, L.waterY, L.waterW, L.waterH, waterSim, atmosphere, false);
     }
 
-    // Project 3D wooden dock / shore anchor so tent & angler stay glued to the 3D pier across 360° orbit!
+    // Project 3D wooden dock / shore anchor so angler stays glued to the 3D pier & 3D tent across 360° orbit!
     const project3D = use3d && typeof this.webgl3d.projectWorld === 'function'
       ? (x, y, z) => this.webgl3d.projectWorld(x, y, z)
       : null;
@@ -453,18 +466,26 @@ export class WorldRenderer {
       const aWorldX = camMetrics ? camMetrics.anglerWorldX : ((physics.anglerPos?.wx ?? 0.54) - 0.54) * 7.6;
       const aDepth = camMetrics ? camMetrics.anglerDepth : (physics.anglerPos?.depth ?? 0.35);
       const aWorldZ = 4.9 + (aDepth - 0.35) * 2.4;
-      const pTent = project3D ? project3D(0, 0.94, 5.2) : null;
-      const pAng = project3D ? project3D(aWorldX, 0.94, aWorldZ) : null;
+      const deckY = use3d && typeof this.webgl3d.getZoneDeckY === 'function' ? this.webgl3d.getZoneDeckY(zone.id) : 0.94;
+      const pTent = project3D ? project3D(0, deckY, 5.2) : null;
+      const pAng = project3D ? project3D(aWorldX, deckY, aWorldZ) : null;
       const baseS = clamp(L.height / 720, 0.7, 1.3);
       const ob = this.orbitBlend;
-      const distScale = pAng && ob > 0.001 ? clamp(22.78 / Math.max(7.5, pAng.cw), 0.42, 1.48) : 1;
+      const angInFront = Boolean(pAng && pAng.cw > 1.2);
+      const tentInFront = Boolean(pTent && pTent.cw > 1.2);
+      const distScale = angInFront && ob > 0.001 ? clamp(22.78 / Math.max(7.5, pAng.cw), 0.42, 1.48) : 1;
+      const skip2DTent = use3d && angBlend >= 0.48;
       this.angler.setViewState({
         angBlend,
-        tentPos: pTent ? { x: pTent.sx * L.width, y: pTent.sy * L.height + 6 * baseS } : null,
-        anglerPos: pAng ? { x: pAng.sx * L.width, y: pAng.sy * L.height + 6 * baseS } : null,
+        tentPos: tentInFront ? { x: pTent.sx * L.width, y: pTent.sy * L.height + 6 * baseS } : null,
+        anglerPos: angInFront ? { x: pAng.sx * L.width, y: pAng.sy * L.height + 6 * baseS } : null,
         scaleMult: 0.68 * lerp(1, distScale, ob),
         sideFacing: this.sideFacing,
-        visible: !(ob > 0.35 && !pAng && !pTent),
+        orbitYaw: this.orbitYaw,
+        orbitBlend: ob,
+        skip2DTent,
+        tentVisible: !skip2DTent && !(ob > 0.25 && !tentInFront),
+        visible: !(ob > 0.25 && !angInFront),
       });
     } else {
       this.angler.setViewState(null);

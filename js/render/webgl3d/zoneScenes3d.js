@@ -1173,15 +1173,250 @@ const BUILDERS = {
 
 const SCENE_CACHE = new Map();
 
+/** Exact 3D floor height of the foreground dock/bank/boat/ice at (x = 0, z = 5..7) for each zone. */
+export function getZoneDeckY(zoneId) {
+  if (zoneId === 'deep_ocean') return 0.79;
+  if (zoneId === 'frozen_lake') return 1.08;
+  if (zoneId === 'river_bend' || zoneId === 'mountain_stream') return 0.92;
+  return 0.94;
+}
+
+/**
+ * Handcrafted TRUE 3D Bell-Arch Lakeside Camping Tent resting on the 3D pier/shore.
+ * Rendered in Góc 90° (including real-time water reflection!) so rotating 360° horizontally,
+ * tilting pitch to bird's-eye, or zooming in/out keeps the tent 100% solid & perspective-accurate!
+ */
+function buildCampingTent3D(zoneId) {
+  const mb = new MeshBuilder();
+  const y0 = getZoneDeckY(zoneId);
+  const cz = 6.1; // Centered slightly behind seated angler (z=4.9) so front awning overhangs cleanly!
+  const halfW = 1.92;
+  const halfD = 1.35; // z = 4.75 (open lakeside front) .. 7.45 (open arched rear)
+  const zFront = cz - halfD;
+  const zBack = cz + halfD;
+  const eaveH = 1.88;
+  const peakH = 2.86;
+  const yEave = y0 + eaveH;
+  const yPeak = y0 + peakH;
+
+  // Zone-specific fabric & camp gear palette matching anglerRenderer._tentPalette()
+  let pal;
+  if (zoneId === 'frozen_lake') {
+    pal = {
+      canvasTop: hexRgb('#f5ead6'),
+      canvasMid: hexRgb('#dfd0b4'),
+      innerTop: hexRgb('#5a3d30'),
+      accent: hexRgb('#b84a39'),
+      curtain: hexRgb('#c85a43'),
+      trim: hexRgb('#f4d38c'),
+      woodLight: hexRgb('#cfa06b'),
+      woodDark: hexRgb('#7e522b'),
+      brass: hexRgb('#f3c969'),
+      mat: hexRgb('#3b4a59'),
+      rugA: hexRgb('#b84a39'),
+      rugB: hexRgb('#e8d8b8'),
+      chair: hexRgb('#8c3b2f'),
+    };
+  } else if (zoneId === 'deep_ocean') {
+    pal = {
+      canvasTop: hexRgb('#eef3f5'),
+      canvasMid: hexRgb('#cfdce2'),
+      innerTop: hexRgb('#2a4557'),
+      accent: hexRgb('#2c6e8a'),
+      curtain: hexRgb('#367b96'),
+      trim: hexRgb('#f3cf7a'),
+      woodLight: hexRgb('#c89b66'),
+      woodDark: hexRgb('#754e29'),
+      brass: hexRgb('#f4cd6d'),
+      mat: hexRgb('#2b3b49'),
+      rugA: hexRgb('#2c6e8a'),
+      rugB: hexRgb('#dbe7ec'),
+      chair: hexRgb('#2a5870'),
+    };
+  } else {
+    pal = {
+      canvasTop: hexRgb('#f6eedc'),
+      canvasMid: hexRgb('#e2d4b5'),
+      innerTop: hexRgb('#445240'),
+      accent: hexRgb('#4a7352'),
+      curtain: hexRgb('#56805d'),
+      trim: hexRgb('#d6a45c'),
+      woodLight: hexRgb('#d1a168'),
+      woodDark: hexRgb('#7a5028'),
+      brass: hexRgb('#f5cf6e'),
+      mat: hexRgb('#39474e'),
+      rugA: hexRgb('#c96f4b'),
+      rugB: hexRgb('#ebdec2'),
+      chair: hexRgb('#4d6f52'),
+    };
+  }
+
+  // 1) Waterproof groundsheet mat + cozy striped woven camp rug flush on dock surface
+  mb.addBox(0, y0 + 0.025, cz - 0.15, halfW * 2.18, 0.05, halfD * 2.38, pal.mat);
+  mb.addBox(0, y0 + 0.055, cz - 0.18, halfW * 1.62, 0.03, halfD * 1.85, pal.rugB);
+  mb.addBox(0, y0 + 0.072, cz - 0.72, halfW * 1.54, 0.015, 0.22, pal.rugA);
+  mb.addBox(0, y0 + 0.072, cz + 0.36, halfW * 1.54, 0.015, 0.22, pal.rugA);
+
+  // 2) 4 Warm wooden corner doorway poles + top horizontal ridge beam + brass ferrules & finials
+  const poleCoords = [
+    [-halfW, zFront],
+    [halfW, zFront],
+    [-halfW, zBack],
+    [halfW, zBack],
+  ];
+  for (const [px, pz] of poleCoords) {
+    mb.addCylinder(px, y0, pz, 0.072, 0.062, eaveH + 0.05, 6, pal.woodLight);
+    mb.addCylinder(px, y0 + eaveH * 0.5, pz, 0.082, 0.082, 0.11, 6, pal.brass, 0.15);
+    mb.addCylinder(px, yEave + 0.04, pz, 0.088, 0.02, 0.16, 6, pal.brass, 0.18);
+  }
+  // Central ridge pole + vertical gable posts at front & rear arch peaks
+  mb.addBox(0, yPeak - 0.05, cz, 0.11, 0.11, halfD * 2.18, pal.woodDark);
+  mb.addCylinder(0, yPeak + 0.02, zFront - 0.14, 0.095, 0.02, 0.22, 6, pal.brass, 0.22);
+  mb.addCylinder(0, yPeak + 0.02, zBack + 0.14, 0.095, 0.02, 0.22, 6, pal.brass, 0.22);
+
+  // 3) Sculpted Double-Sided Curved Bell-Arch Canvas Roof Canopy (6 smooth arch segments!)
+  //    Outer sunlit cream + vibrant color-block lower eaves + golden trim piping; inner shaded vault ceiling!
+  const roofOverX = halfW + 0.26;
+  const zRoofF = zFront - 0.22;
+  const zRoofB = zBack + 0.22;
+  const segs = 8;
+  const archPt = (u, z) => {
+    // u in [-1, 1]: smooth graceful bell-arch curve from left eave -> ridge peak -> right eave
+    const x = u * roofOverX;
+    const h = peakH - (peakH - eaveH) * Math.pow(Math.abs(u), 1.55);
+    return [x, y0 + h, z];
+  };
+  for (let i = 0; i < segs; i++) {
+    const u0 = -1 + (i / segs) * 2;
+    const u1 = -1 + ((i + 1) / segs) * 2;
+    const uMid = Math.abs((u0 + u1) * 0.5);
+    const outerCol =
+      uMid > 0.72
+        ? shadeRgb(pal.accent, 1.02)
+        : uMid > 0.35
+        ? shadeRgb(pal.canvasMid, 1.0)
+        : shadeRgb(pal.canvasTop, 1.04);
+    const innerCol = shadeRgb(pal.innerTop, 0.88 + (1 - uMid) * 0.2);
+
+    const f0 = archPt(u0, zRoofF);
+    const f1 = archPt(u1, zRoofF);
+    const b0 = archPt(u0, zRoofB);
+    const b1 = archPt(u1, zRoofB);
+
+    // Outer top surface (outward normal pointing up & out)
+    mb.addQuad(f0, b0, b1, f1, outerCol);
+    // Inner ceiling underside (slightly offset down to prevent z-fighting & give warm shaded interior!)
+    const f0i = [f0[0], f0[1] - 0.04, f0[2]];
+    const f1i = [f1[0], f1[1] - 0.04, f1[2]];
+    const b0i = [b0[0], b0[1] - 0.04, b0[2]];
+    const b1i = [b1[0], b1[1] - 0.04, b1[2]];
+    mb.addQuad(f0i, f1i, b1i, b0i, innerCol);
+
+    // Front & rear upper gable arch trim valence (leaves doorway below yEave wide open!)
+    const fg0 = [f0[0] * 0.96, yEave + 0.02, zFront];
+    const fg1 = [f1[0] * 0.96, yEave + 0.02, zFront];
+    const bg0 = [b0[0] * 0.96, yEave + 0.02, zBack];
+    const bg1 = [b1[0] * 0.96, yEave + 0.02, zBack];
+    if (f0[1] > yEave + 0.05 || f1[1] > yEave + 0.05) {
+      mb.addQuad(fg0, fg1, f1, f0, shadeRgb(pal.accent, 0.92));
+      mb.addQuad(fg0, f0, f1, fg1, innerCol);
+      mb.addQuad(bg0, b0, b1, bg1, shadeRgb(pal.accent, 0.88));
+      mb.addQuad(bg0, bg1, b1, b0, innerCol);
+    }
+  }
+
+  // Gold-piped horizontal roof eave trim rails along left & right roof edges
+  mb.addBox(-roofOverX, yEave - 0.02, cz, 0.09, 0.11, zRoofB - zRoofF, pal.trim, 0, 0.08);
+  mb.addBox(roofOverX, yEave - 0.02, cz, 0.09, 0.11, zRoofB - zRoofF, pal.trim, 0, 0.08);
+
+  // 4) Rear-half side windbreak canvas panels + warm glowing arched side windows + rolled doorway curtains!
+  //    Front half (z = 4.75..6.2) & central rear archway remain OPEN so the angler is 100% visible from EVERY 360° angle!
+  const wingDepth = 1.18;
+  const wingCz = zBack - wingDepth * 0.5;
+  for (const side of [-1, 1]) {
+    const wx = side * (halfW - 0.03);
+    // Side canvas wall panel on rear half
+    mb.addBox(wx, y0 + eaveH * 0.5, wingCz, 0.08, eaveH, wingDepth, shadeRgb(pal.canvasMid, side < 0 ? 1.0 : 0.93));
+    // Warm translucent arched side window inset (subtle cozy lantern glow at dusk/night)
+    mb.addBox(wx + side * 0.03, y0 + 1.06, wingCz, 0.05, 0.62, 0.48, hexRgb('#f7d894'), 0, 0.34);
+    mb.addBox(wx + side * 0.035, y0 + 1.06, wingCz, 0.055, 0.05, 0.52, pal.trim);
+    mb.addBox(wx + side * 0.035, y0 + 1.06, wingCz, 0.055, 0.66, 0.05, pal.trim);
+
+    // Rolled-up tie-back canvas curtains hugging front & rear corner poles
+    for (const pz of [zFront + 0.06, zBack - 0.06]) {
+      const cx = side * (halfW - 0.16);
+      mb.addCylinder(cx, y0 + 0.06, pz, 0.14, 0.11, eaveH - 0.12, 6, pal.curtain);
+      mb.addCylinder(cx, y0 + eaveH * 0.46, pz, 0.155, 0.155, 0.1, 6, pal.trim, 0.1);
+    }
+
+    // Rear lower corner skirt flanking the wide open rear viewing archway
+    mb.addBox(side * (halfW - 0.44), y0 + eaveH * 0.5, zBack, 0.78, eaveH, 0.08, shadeRgb(pal.canvasMid, 0.9));
+  }
+  // Low cozy rear wainscot threshold along bottom of rear arch (keeps upper back open so behind-pier view sees angler clearly!)
+  mb.addBox(0, y0 + 0.24, zBack, halfW * 1.45, 0.42, 0.08, shadeRgb(pal.accent, 0.88));
+
+  // 5) Hanging Warm Glowing Brass Camp Lantern right beneath front awning peak!
+  const lanZ = zFront + 0.14;
+  const lanY = yPeak - 0.64;
+  mb.addCylinder(0, lanY + 0.22, lanZ, 0.022, 0.022, 0.4, 5, pal.brass, 0.15);
+  mb.addCylinder(0, lanY + 0.16, lanZ, 0.19, 0.04, 0.11, 7, pal.brass, 0.22);
+  mb.addCylinder(0, lanY - 0.06, lanZ, 0.12, 0.13, 0.23, 7, hexRgb('#fff1a8'), 0.94);
+  mb.addCylinder(0, lanY - 0.12, lanZ, 0.15, 0.13, 0.07, 7, pal.brass, 0.2);
+
+  // 6) Cozy 3D Folding Camp Stool, Blue Fish Bucket & Cooler Box neatly arranged inside the tent!
+  const stZ = 5.18;
+  mb.addBox(0, y0 + 0.54, stZ, 0.72, 0.09, 0.62, pal.chair);
+  mb.addBox(0, y0 + 0.94, stZ + 0.28, 0.7, 0.68, 0.09, shadeRgb(pal.chair, 0.92));
+  mb.addBox(-0.34, y0 + 0.74, stZ, 0.07, 0.07, 0.58, pal.woodLight);
+  mb.addBox(0.34, y0 + 0.74, stZ, 0.07, 0.07, 0.58, pal.woodLight);
+  for (const sx of [-0.31, 0.31]) {
+    mb.addCylinder(sx, y0 + 0.04, stZ - 0.24, 0.036, 0.036, 0.52, 5, pal.woodDark);
+    mb.addCylinder(sx, y0 + 0.04, stZ + 0.24, 0.036, 0.036, 0.96, 5, pal.woodDark);
+  }
+  // Blue fish bucket on right side of tent doorway
+  mb.addCylinder(1.24, y0 + 0.04, zFront + 0.48, 0.24, 0.3, 0.56, 8, hexRgb('#3d6fa8'));
+  mb.addCylinder(1.24, y0 + 0.58, zFront + 0.48, 0.31, 0.31, 0.05, 8, hexRgb('#7db0e6'));
+  // Camp cooler box on left-rear corner
+  mb.addBox(-1.18, y0 + 0.3, zBack - 0.62, 0.74, 0.48, 0.48, hexRgb('#2f6fb8'));
+  mb.addBox(-1.18, y0 + 0.58, zBack - 0.62, 0.78, 0.12, 0.52, hexRgb('#eef4f9'));
+
+  // 7) 4 Corner Staked Guy-Ropes & Brass Ground Pegs anchoring tent to the pier!
+  const ropeCol = hexRgb('#e8dec4');
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    const eX = sx * roofOverX;
+    const eZ = sz < 0 ? zRoofF : zRoofB;
+    const gX = sx * (roofOverX + 0.65);
+    const gZ = eZ + sz * 0.45;
+    mb.addCylinder(gX, y0, gZ, 0.045, 0.025, 0.22, 5, pal.brass, 0.12);
+    // Thin tensioned rope strip from roof eave to ground peg
+    const pA = [eX, yEave - 0.04, eZ];
+    const pB = [eX, yEave - 0.09, eZ];
+    const pC = [gX, y0 + 0.16, gZ];
+    const pD = [gX, y0 + 0.11, gZ];
+    mb.addQuad(pA, pB, pD, pC, ropeCol);
+    mb.addQuad(pA, pC, pD, pB, ropeCol);
+  }
+
+  return mb.toFloat32Array();
+}
+
 export function getZoneScene3D(zoneId) {
   if (!SCENE_CACHE.has(zoneId)) {
     const fn = BUILDERS[zoneId] || buildCalmLake;
     const base = fn();
     const vista = buildSideVista(zoneId);
+    const tentMesh = buildCampingTent3D(zoneId);
     const baseDyn = base.dynamicDraw;
     const vistaDyn = vista.dynamicDraw;
     SCENE_CACHE.set(zoneId, {
       staticMesh: concatF32(base.staticMesh, vista.mesh),
+      tentMesh,
+      deckY: getZoneDeckY(zoneId),
       dynamicDraw: (time, daylight) => {
         const a = baseDyn ? baseDyn(time, daylight) : new Float32Array(0);
         const b = vistaDyn ? vistaDyn(time, daylight) : new Float32Array(0);

@@ -12,7 +12,7 @@
 
 import { WATER_CONFIG } from '../../config/constants.js?v=21';
 import { Mat4, VERTEX_STRIDE, hexRgb } from './math3d.js?v=21';
-import { getZoneScene3D } from './zoneScenes3d.js?v=21';
+import { getZoneDeckY, getZoneScene3D } from './zoneScenes3d.js?v=21';
 
 const SKY_VS = `
 attribute vec2 aQuad;
@@ -578,6 +578,10 @@ export class WebGL3DEngine {
     }
   }
 
+  getZoneDeckY(zoneId) {
+    return getZoneDeckY(zoneId);
+  }
+
   _getZoneGPU(zoneId) {
     if (!this.zoneBuffers.has(zoneId)) {
       const gl = this.gl;
@@ -585,9 +589,22 @@ export class WebGL3DEngine {
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, scene.staticMesh, gl.STATIC_DRAW);
+
+      let tentBuffer = null;
+      let tentVertexCount = 0;
+      if (scene.tentMesh && scene.tentMesh.length > 0) {
+        tentBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, tentBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, scene.tentMesh, gl.STATIC_DRAW);
+        tentVertexCount = scene.tentMesh.length / VERTEX_STRIDE;
+      }
+
       this.zoneBuffers.set(zoneId, {
         buffer,
         vertexCount: scene.staticMesh.length / VERTEX_STRIDE,
+        tentBuffer,
+        tentVertexCount,
+        deckY: scene.deckY ?? 0.94,
         dynamicDraw: scene.dynamicDraw,
       });
     }
@@ -1035,6 +1052,8 @@ export class WebGL3DEngine {
       fogDensity: zone.id === 'mangrove_swamp' ? 0.0092 : zone.id === 'deep_ocean' ? 0.0066 : 0.0074,
     };
 
+    const show3DTent = !previewMode && wAng >= 0.48 && zoneGPU.tentBuffer && zoneGPU.tentVertexCount > 0;
+
     // -----------------------------------------------------------------------
     // PASS 1: Render Planar Reflection (mirrored across y = 0) into FBO
     // -----------------------------------------------------------------------
@@ -1044,6 +1063,9 @@ export class WebGL3DEngine {
 
     this._drawSky(common, true);
     this._drawMeshBuffer(zoneGPU.buffer, zoneGPU.vertexCount, this.reflVpMat, common, true);
+    if (show3DTent) {
+      this._drawMeshBuffer(zoneGPU.tentBuffer, zoneGPU.tentVertexCount, this.reflVpMat, common, true);
+    }
     if (dynVerts > 0) {
       this._drawMeshBuffer(this.dynamicVBO, dynVerts, this.reflVpMat, common, true);
     }
@@ -1059,6 +1081,9 @@ export class WebGL3DEngine {
 
     // Draw all 3D landmarks, mountains, cabins, lighthouse, bridges, trees & foreground dock
     this._drawMeshBuffer(zoneGPU.buffer, zoneGPU.vertexCount, this.vpMat, common, false);
+    if (show3DTent) {
+      this._drawMeshBuffer(zoneGPU.tentBuffer, zoneGPU.tentVertexCount, this.vpMat, common, false);
+    }
     if (dynVerts > 0) {
       this._drawMeshBuffer(this.dynamicVBO, dynVerts, this.vpMat, common, false);
     }
