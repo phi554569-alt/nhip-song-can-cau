@@ -38,6 +38,20 @@ function fmt(n) {
   return Math.round(n).toLocaleString('vi-VN');
 }
 
+/**
+ * Computes realistic, clearly distinguishable Aquarium artwork scale from a fish's
+ * physical length (cm) & weight (kg): spans ~5.5x linear size (~30x visual area)
+ * from tiny 10cm stream loaches/smelts up to colossal 440cm sharks/marlins/bosses!
+ */
+export function computeAquariumFishScale(entry) {
+  const cm = Math.max(8, Math.min(460, Number(entry?.sizeCm) || 25));
+  const kg = Math.max(0.03, Number(entry?.weightKg) || 0.4);
+  const sizeT = Math.pow((cm - 8) / (460 - 8), 0.56);
+  const bulkT = Math.min(1, Math.log10(kg + 1) / 2.65);
+  const artSize = Number((10.5 + sizeT * 50 + bulkT * 6.5).toFixed(2));
+  return { artSize, sizeT, bulkT, cm, kg };
+}
+
 export class HubView {
   constructor(elements, callbacks) {
     this.el = elements;
@@ -279,25 +293,37 @@ export class HubView {
       };
     }
 
-    // Build swimmer entities for live HTML5 Canvas animation (supports both regular species & Named Lake Bosses!)
+    // Build size-accurate swimmer entities for live HTML5 Canvas animation (regular species & Named Lake Bosses!)
     this._aqSwimmers = fishList
       .map((entry, idx) => {
         const fish = FISH_BY_ID[entry.fishId] || BOSS_BY_ID[entry.fishId];
         if (!fish) return null;
+        const { artSize, sizeT, cm } = computeAquariumFishScale(entry);
         const dir = idx % 2 === 0 ? 1 : -1;
+        // Smaller fish dart nimbler with rapid tail flicks; huge monsters glide serenely!
+        const speed = 0.068 - sizeT * 0.036 + ((idx % 3) - 1) * 0.006;
+        const phaseRate = 7.4 - sizeT * 4.2;
+        const minY = Math.min(0.42, 0.16 + sizeT * 0.14);
+        const maxY = Math.max(0.58, 0.78 - sizeT * 0.11);
+        const startY = minY + (((idx * 0.29 + 0.17) % 1) * (maxY - minY));
         return {
           entry,
           fish,
-          x: 0.14 + ((idx * 0.17) % 0.72),
-          y: 0.24 + ((idx * 0.23) % 0.56),
-          vx: dir * (0.045 + (idx % 3) * 0.018),
-          vy: ((idx % 2) - 0.5) * 0.012,
+          x: 0.2 + ((idx * 0.19) % 0.6),
+          y: startY,
+          vx: dir * Math.max(0.022, speed),
+          vy: ((idx % 2 === 0 ? 1 : -1) * (0.011 - sizeT * 0.005)),
           dir,
           phase: idx * 1.4,
-          size: Math.max(20, Math.min(44, 18 + Math.log10(Math.max(12, entry.sizeCm || 25)) * 13)),
+          phaseRate,
+          artSize,
+          sizeT,
+          cm,
         };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      // Depth-sort: larger majestic fish glide in mid/back tank so tiny nimble fish stay crisp in front!
+      .sort((a, b) => b.artSize - a.artSize);
 
     // Render roster cards below canvas (player's own aquarium supports Selling, Grilling/Eating, or Releasing!)
     const roster = this.el.hubAqList;
@@ -363,67 +389,130 @@ export class HubView {
     const t = now * 0.001;
 
     const ctx = canvas.getContext('2d');
-    const w = canvas.width || 620;
-    const h = canvas.height || 240;
+    const w = canvas.width || 740;
+    const h = canvas.height || 310;
 
-    // 1) Illuminated aquarium water gradient
+    // 1) Rich illuminated aquarium water depth gradient
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#0d4f6e');
-    bg.addColorStop(0.55, '#09344d');
-    bg.addColorStop(1, '#072235');
+    bg.addColorStop(0, '#105e82');
+    bg.addColorStop(0.45, '#0a3d5a');
+    bg.addColorStop(0.84, '#07283e');
+    bg.addColorStop(1, '#051c2c');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+
+    // 1b) Rippling top water meniscus under LED aquarium bar
+    ctx.save();
+    const surfGrad = ctx.createLinearGradient(0, 0, 0, 18);
+    surfGrad.addColorStop(0, 'rgba(195, 248, 255, 0.36)');
+    surfGrad.addColorStop(1, 'rgba(195, 248, 255, 0)');
+    ctx.fillStyle = surfGrad;
+    ctx.fillRect(0, 0, w, 18);
+    ctx.strokeStyle = 'rgba(215, 250, 255, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 24) {
+      const sy = 5 + Math.sin(x * 0.03 + t * 2.1) * 1.8;
+      if (x === 0) ctx.moveTo(x, sy);
+      else ctx.lineTo(x, sy);
+    }
+    ctx.stroke();
+    ctx.restore();
 
     // 2) Volumetric sunlit shafts from tank top lamp
     ctx.save();
     for (let i = 0; i < 4; i++) {
-      const rx = w * (0.18 + i * 0.22) + Math.sin(t * 0.6 + i) * 14;
-      const ray = ctx.createLinearGradient(rx, 0, rx + 26, h * 0.85);
-      ray.addColorStop(0, 'rgba(155, 240, 255, 0.14)');
-      ray.addColorStop(1, 'rgba(155, 240, 255, 0)');
+      const rx = w * (0.16 + i * 0.22) + Math.sin(t * 0.55 + i) * 16;
+      const ray = ctx.createLinearGradient(rx, 0, rx + 30, h * 0.88);
+      ray.addColorStop(0, 'rgba(165, 244, 255, 0.14)');
+      ray.addColorStop(1, 'rgba(165, 244, 255, 0)');
       ctx.fillStyle = ray;
       ctx.beginPath();
-      ctx.moveTo(rx - 22, 0);
-      ctx.lineTo(rx + 22, 0);
-      ctx.lineTo(rx + 56, h * 0.88);
-      ctx.lineTo(rx - 8, h * 0.88);
+      ctx.moveTo(rx - 26, 0);
+      ctx.lineTo(rx + 26, 0);
+      ctx.lineTo(rx + 68, h * 0.9);
+      ctx.lineTo(rx - 10, h * 0.9);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    // 3) Sand bed & swaying green aquarium plants
-    ctx.fillStyle = '#3b4a48';
-    ctx.fillRect(0, h - 24, w, 24);
-    ctx.fillStyle = '#4e5f58';
-    for (let i = 0; i < 16; i++) {
+    // 3) Natural sand bed, submerged driftwood, river stones & swaying aquatic plants
+    const sandTop = h - 30;
+    const sandGrad = ctx.createLinearGradient(0, sandTop, 0, h);
+    sandGrad.addColorStop(0, '#5a6357');
+    sandGrad.addColorStop(0.55, '#3f4944');
+    sandGrad.addColorStop(1, '#2a3331');
+    ctx.fillStyle = sandGrad;
+    ctx.fillRect(0, sandTop, w, 30);
+
+    // Subtle animated caustic bands shimmering on substrate
+    ctx.save();
+    ctx.fillStyle = 'rgba(175, 245, 255, 0.12)';
+    for (let i = 0; i < 9; i++) {
+      const cx = ((i * 92 + t * 14) % (w + 60)) - 30;
       ctx.beginPath();
-      ctx.ellipse((i + 0.5) * (w / 16), h - 22 + (i % 3) * 3, 28, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, sandTop + 7 + (i % 2) * 5, 28, 3.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(64, 185, 130, 0.72)';
-    ctx.lineWidth = 3.2;
+    ctx.restore();
+
+    // Submerged driftwood branch on right-center bed
+    ctx.save();
+    ctx.strokeStyle = '#3d3026';
+    ctx.lineWidth = 10;
     ctx.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
-      const px = w * (0.08 + i * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(w * 0.58, sandTop + 6);
+    ctx.quadraticCurveTo(w * 0.67, sandTop - 16, w * 0.77, sandTop - 8);
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.66, sandTop - 11);
+    ctx.quadraticCurveTo(w * 0.7, sandTop - 28, w * 0.75, sandTop - 34);
+    ctx.stroke();
+    ctx.restore();
+
+    // Smooth river pebbles along substrate
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#556561' : i % 3 === 1 ? '#475553' : '#637168';
+      ctx.beginPath();
+      ctx.ellipse((i + 0.5) * (w / 18), sandTop + 4 + (i % 3) * 3.5, 22 + (i % 3) * 5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Swaying Vallisneria aquatic grass clusters
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const px = w * (0.06 + i * 0.125);
       for (let b = -1; b <= 1; b++) {
-        const sway = Math.sin(t * 1.6 + i * 1.3 + b) * 10;
-        const len = 42 + ((i + b + 3) % 3) * 18;
+        ctx.strokeStyle = b === 0 ? 'rgba(54, 178, 122, 0.72)' : 'rgba(38, 138, 96, 0.58)';
+        ctx.lineWidth = b === 0 ? 3.4 : 2.6;
+        const sway = Math.sin(t * 1.45 + i * 1.2 + b) * 11;
+        const len = 46 + ((i + b + 3) % 3) * 22;
         ctx.beginPath();
-        ctx.moveTo(px + b * 5, h - 20);
-        ctx.quadraticCurveTo(px + b * 6 + sway * 0.5, h - 20 - len * 0.55, px + b * 4 + sway, h - 20 - len);
+        ctx.moveTo(px + b * 6, sandTop + 3);
+        ctx.quadraticCurveTo(px + b * 7 + sway * 0.5, sandTop + 3 - len * 0.55, px + b * 5 + sway, sandTop + 3 - len);
         ctx.stroke();
       }
     }
 
-    // 4) Rising air stone bubbles
-    ctx.strokeStyle = 'rgba(210, 248, 255, 0.55)';
-    ctx.lineWidth = 1.1;
-    for (const b of this._aqBubbles) {
+    // Bubbling ceramic air stone on far left
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.roundRect(w * 0.055, sandTop - 3, 24, 9, 4);
+    ctx.fill();
+
+    // 4) Rising air stone & ambient micro-bubbles
+    ctx.strokeStyle = 'rgba(210, 248, 255, 0.54)';
+    ctx.lineWidth = 1.05;
+    for (let idx = 0; idx < this._aqBubbles.length; idx++) {
+      const b = this._aqBubbles[idx];
       b.y -= b.spd * dt;
       if (b.y < 0.04) {
-        b.y = 0.94;
-        b.x = 0.08 + Math.random() * 0.84;
+        b.y = 0.91;
+        // Half of bubbles stream gently from air stone, half drift across tank
+        b.x = idx < 8 ? 0.065 + Math.random() * 0.025 : 0.12 + Math.random() * 0.8;
       }
       const bx = b.x * w + Math.sin(t * 2.5 + b.wobble) * 4;
       const by = b.y * h;
@@ -432,29 +521,71 @@ export class HubView {
       ctx.stroke();
     }
 
-    // 5) Live swimming trophy fish!
+    // 5) Live swimming trophy fish with TRUE relative size differences!
     for (const sw of this._aqSwimmers) {
-      sw.phase += dt * 4.5;
+      sw.phase += dt * (sw.phaseRate || 4.5);
       sw.x += sw.vx * dt;
-      sw.y += sw.vy * dt + Math.sin(sw.phase * 0.5) * 0.0004;
-      if (sw.x < 0.1) { sw.x = 0.1; sw.vx = Math.abs(sw.vx); sw.dir = 1; }
-      if (sw.x > 0.9) { sw.x = 0.9; sw.vx = -Math.abs(sw.vx); sw.dir = -1; }
-      if (sw.y < 0.16) { sw.y = 0.16; sw.vy = Math.abs(sw.vy); }
-      if (sw.y > 0.76) { sw.y = 0.76; sw.vy = -Math.abs(sw.vy); }
+      sw.y += sw.vy * dt + Math.sin(sw.phase * 0.45) * 0.00035;
+
+      // Dynamic size-aware glass margins so giant 400cm fish never clip out of the tank!
+      const halfLenNorm = Math.min(0.28, (sw.artSize * 1.42) / w);
+      const padX = Math.max(0.06, halfLenNorm + 0.018);
+      const padTop = Math.min(0.32, Math.max(0.13, (sw.artSize * 0.92 + 18) / h));
+      const padBot = Math.max(0.56, 1 - Math.max(0.15, (sw.artSize * 0.8 + 34) / h));
+
+      if (sw.x < padX) { sw.x = padX; sw.vx = Math.abs(sw.vx); sw.dir = 1; }
+      if (sw.x > 1 - padX) { sw.x = 1 - padX; sw.vx = -Math.abs(sw.vx); sw.dir = -1; }
+      if (sw.y < padTop) { sw.y = padTop; sw.vy = Math.abs(sw.vy); }
+      if (sw.y > padBot) { sw.y = padBot; sw.vy = -Math.abs(sw.vy); }
 
       const fx = sw.x * w;
       const fy = sw.y * h;
       ctx.save();
       ctx.translate(fx, fy);
       ctx.scale(sw.dir, 1);
-      drawFishArtwork(ctx, sw.fish, sw.size * 0.55, sw.phase);
+      drawFishArtwork(ctx, sw.fish, sw.artSize, sw.phase);
       ctx.restore();
 
+      // Compact pill label clearly showing fish name + true length & weight
+      const label = `${sw.entry.name} · ${sw.entry.sizeCm}cm (${sw.entry.weightKg}kg)`;
+      ctx.save();
       ctx.font = '700 10px system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(235, 250, 255, 0.88)';
+      const tw = ctx.measureText?.(label)?.width || label.length * 5.6;
+      const ly = Math.max(16, fy - sw.artSize * 0.68 - 10);
+      ctx.fillStyle = 'rgba(4, 18, 30, 0.56)';
+      ctx.beginPath();
+      ctx.roundRect(fx - tw * 0.5 - 5, ly - 10, tw + 10, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(235, 250, 255, 0.92)';
       ctx.textAlign = 'center';
-      ctx.fillText(`${sw.entry.name} (${sw.entry.weightKg}kg)`, fx, fy - sw.size * 0.42 - 6);
+      ctx.fillText(label, fx, ly);
+      ctx.restore();
     }
+
+    // 6) Subtle glass sheen & size scale legend when tank has fish
+    ctx.save();
+    const glass = ctx.createLinearGradient(0, 0, w * 0.35, h * 0.45);
+    glass.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    glass.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glass;
+    ctx.fillRect(0, 0, w, h);
+
+    if (this._aqSwimmers.length >= 2) {
+      const cms = this._aqSwimmers.map((s) => s.cm);
+      const minCm = Math.round(Math.min(...cms));
+      const maxCm = Math.round(Math.max(...cms));
+      const tag = `📏 Tỷ lệ thật: ${minCm} cm ↔ ${maxCm} cm`;
+      ctx.font = '700 10px system-ui, sans-serif';
+      const bw = (ctx.measureText?.(tag)?.width || 140) + 14;
+      ctx.fillStyle = 'rgba(4, 16, 28, 0.68)';
+      ctx.beginPath();
+      ctx.roundRect(w - bw - 10, h - 24, bw, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = '#bae6fd';
+      ctx.textAlign = 'right';
+      ctx.fillText(tag, w - 17, h - 12);
+    }
+    ctx.restore();
 
     if (typeof requestAnimationFrame === 'function') {
       this._aqRaf = requestAnimationFrame((ts) => this._drawAquariumFrame(ts));

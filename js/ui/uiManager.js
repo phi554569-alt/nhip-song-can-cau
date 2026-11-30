@@ -1462,8 +1462,8 @@ export class UIManager {
       const canvasWrap = document.createElement('div');
       canvasWrap.className = 'dex-canvas-wrap';
       const c = document.createElement('canvas');
-      c.width = 160;
-      c.height = 84;
+      c.width = 240;
+      c.height = 126;
       renderFishPortrait(c, fish, { undiscovered: !discovered });
       canvasWrap.appendChild(c);
       card.appendChild(canvasWrap);

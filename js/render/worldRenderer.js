@@ -1026,7 +1026,8 @@ export class WorldRenderer {
     const liftPx = arc * b.height * this.layout.waterH * 1.15;
     const swayX = (t - 0.5) * 44 * b.dir;
     const fish = f.catchResult.fish;
-    const size = clamp(24 + Math.log10(Math.max(15, f.catchResult.sizeCm)) * 16, 28, 58) * (0.72 + f.wy * 0.35);
+    const cmNorm = clamp((Math.max(10, f.catchResult.sizeCm) - 10) / 380, 0, 1);
+    const size = (20 + Math.pow(cmNorm, 0.58) * 52) * (0.72 + f.wy * 0.35);
 
     ctx.save();
     // Water surface shadow beneath leaping fish
