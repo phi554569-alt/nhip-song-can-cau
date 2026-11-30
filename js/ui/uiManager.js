@@ -55,6 +55,7 @@ export class UIManager {
     this.blockReason = null;
     this.lastState = GAME_STATES.MENU;
     this.cameraMode = 'third';
+    this.ytPlaying = false;
 
     this._cacheElements();
     this.inventory = new InventoryView(this.el, {
@@ -239,6 +240,22 @@ export class UIManager {
       btnTrap: $('btn-trap'),
       btnSquidLamp: $('btn-squid-lamp'),
       btnRadio: $('btn-radio'),
+      radioPanel: $('radio-panel'),
+      btnRadioStop: $('btn-radio-stop'),
+      btnRadioMinimize: $('btn-radio-minimize'),
+      btnRadioClose: $('btn-radio-close'),
+      ytMiniNow: $('yt-mini-now'),
+      btnRadioExpandMini: $('btn-radio-expand-mini'),
+      btnRadioStopMini: $('btn-radio-stop-mini'),
+      radioOfflineStations: $('radio-offline-stations'),
+      ytSearchForm: $('yt-search-form'),
+      ytSearchInput: $('yt-search-input'),
+      btnYtSearch: $('btn-yt-search'),
+      ytNowTitle: $('yt-now-title'),
+      ytPlayerWrap: $('yt-player-wrap'),
+      ytIframe: $('yt-iframe'),
+      ytSearchResults: $('yt-search-results'),
+      ytPlaylist: $('yt-playlist'),
       photoOverlay: $('photo-mode-overlay'),
       photoVignetteEl: $('photo-vignette'),
       photoFlash: $('photo-flash'),
@@ -838,6 +855,10 @@ export class UIManager {
     this.syncHudLayout();
   }
 
+  setYouTubePlaying(flag) {
+    this.ytPlaying = Boolean(flag);
+  }
+
   updateV3HUD(save, boatState = null) {
     if (!save) return;
     if (this.el.btnUcam) {
@@ -847,9 +868,14 @@ export class UIManager {
       this.el.btnSquidLamp.classList.toggle('active', Boolean(save.settings?.squidLamp));
     }
     if (this.el.btnRadio) {
-      const st = RADIO_STATIONS.find((r) => r.id === (save.settings?.radioStation || 'off')) || RADIO_STATIONS[0];
-      this.el.btnRadio.classList.toggle('active', st.id !== 'off');
-      this.el.btnRadio.textContent = st.id === 'off' ? '📻 Radio (9)' : `${st.icon} ${st.name.split(' ')[0]} (9)`;
+      if (this.ytPlaying) {
+        this.el.btnRadio.classList.add('active');
+        this.el.btnRadio.textContent = '▶️ YouTube (9)';
+      } else {
+        const st = RADIO_STATIONS.find((r) => r.id === (save.settings?.radioStation || 'off')) || RADIO_STATIONS[0];
+        this.el.btnRadio.classList.toggle('active', st.id !== 'off');
+        this.el.btnRadio.textContent = st.id === 'off' ? '📻 Radio (9)' : `${st.icon} ${st.name.split(' ')[0]} (9)`;
+      }
     }
     if (this.el.btnTrap) {
       const slots = (save.traps?.slots || []).filter((s) => s.zoneId === save.currentZone);

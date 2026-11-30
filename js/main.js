@@ -126,6 +126,7 @@ import { WorldRenderer } from './render/worldRenderer.js?v=21';
 import { InputManager } from './ui/inputManager.js?v=21';
 import { PhotoModeController } from './ui/photoMode.js?v=21';
 import { UIManager } from './ui/uiManager.js?v=21';
+import { YouTubeRadioController } from './ui/youtubeRadio.js?v=21';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -323,6 +324,34 @@ class FishingGame {
         this.save.stats.photosTaken = (this.save.stats.photosTaken || 0) + 1;
         this._persistSave();
         this.ui.showToast('📸 Đã lưu ảnh nghệ thuật PNG về máy!', 'gold', 2800);
+      },
+    });
+
+    this.youtubeRadio = new YouTubeRadioController(this.ui.el, {
+      getSave: () => this.save,
+      getApiBaseUrl: () => this._getApiBaseUrl(),
+      onPersist: () => this._persistSave(),
+      onNotice: (msg, variant) => this.ui.showToast(msg, variant || 'normal', 2800),
+      onSelectOfflineStation: (stationId) => {
+        this.sound.unlock();
+        this.save.settings.radioStation = stationId;
+        this.sound.setRadioStation(stationId);
+        this.ui.setYouTubePlaying(false);
+        this._persistSave();
+        this.ui.updateV3HUD(this.save, this.physics.boat);
+        const st = RADIO_STATIONS.find((r) => r.id === stationId) || RADIO_STATIONS[0];
+        this.ui.showToast(`${st.icon} Radio Bờ Hồ: ${st.name}`, stationId === 'off' ? 'normal' : 'gold', 2400);
+      },
+      onYouTubeStateChange: ({ playing, track }) => {
+        if (playing) {
+          this.save.settings.radioStation = 'off';
+          this.sound.setRadioStation('off');
+          this.ui.setYouTubePlaying(true);
+          this.ui.showToast(`▶️ Đang phát YouTube: ${track?.title || 'Nhạc YouTube'} (bấm − để thu gọn vẫn nghe nền!)`, 'gold', 3400);
+        } else {
+          this.ui.setYouTubePlaying(false);
+        }
+        this.ui.updateV3HUD(this.save, this.physics.boat);
       },
     });
 
@@ -1024,6 +1053,11 @@ class FishingGame {
     if (this.fsm.is(GAME_STATES.MENU)) return;
     if (this.photoMode?.active) {
       this.photoMode.exit();
+      return;
+    }
+    if (this.youtubeRadio?.panelOpen && !this.youtubeRadio?.minimized) {
+      this.sound.playClick();
+      this.youtubeRadio.closePanel();
       return;
     }
     if (this.ui.isHudMenuOpen()) {
@@ -1928,15 +1962,8 @@ class FishingGame {
   cycleRadioStation() {
     if (this.fsm.is(GAME_STATES.MENU)) return;
     this.sound.unlock();
-    const cur = this.save.settings.radioStation || 'off';
-    const idx = RADIO_STATIONS.findIndex((r) => r.id === cur);
-    const next = RADIO_STATIONS[(idx + 1) % RADIO_STATIONS.length];
-    this.save.settings.radioStation = next.id;
-    this.sound.setRadioStation(next.id);
     this.sound.playClick();
-    this._persistSave();
-    this.ui.updateV3HUD(this.save, this.physics.boat);
-    this.ui.showToast(`${next.icon} Radio Bờ Hồ: ${next.name}`, next.id === 'off' ? 'normal' : 'gold', 2600);
+    this.youtubeRadio?.togglePanel();
   }
 
   // --- Camp / Fleet / Pet / Wardrobe / Tackle / Mini Aquarium / Story Hub Handlers ---
@@ -3538,7 +3565,7 @@ class FishingGame {
       wardrobe: this.save.wardrobe || {},
       camp: this.save.camp || {},
       traps: zoneTraps,
-      radioActive: (this.save.settings?.radioStation || 'off') !== 'off',
+      radioActive: (this.save.settings?.radioStation || 'off') !== 'off' || Boolean(this.youtubeRadio?.isPlayingYouTube()),
       anglerSeated: (this.anglerRenderer?.sitBlend ?? 0) > 0.5 || Boolean(this.physics.boat?.active),
       anglerLean: this.physics.rod?.angleOffset || 0,
       walkPhase: this.physics.anglerPos?.walkPhase || 0,

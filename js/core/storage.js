@@ -155,6 +155,7 @@ export function createDefaultSave() {
       underwaterCam: false, // Underwater Bite Cam PiP (key 4)
       squidLamp: false, // Night Squid Spotlight (key 8)
       radioStation: 'off', // 'off' | 'lofi' | 'acoustic' | 'nature' (key 9)
+      youtubePlaylist: [], // [{ videoId, listId, title, author, duration }]
       playerName: `Cần Thủ ${Math.floor(100 + Math.random() * 900)}`,
     },
     lastSavedAt: Date.now(),

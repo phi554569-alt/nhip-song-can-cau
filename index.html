@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1929" />
   <title>Nhịp Sóng Cần Câu — Trò Chơi Câu Cá 3D / HTML5</title>
-  <link rel="stylesheet" href="./css/style.css?v=23" />
+  <link rel="stylesheet" href="./css/style.css?v=24" />
 </head>
 <body>
   <div id="game-root" class="game-root">
@@ -234,6 +234,50 @@
         </form>
       </div>
     </section>
+
+    <!-- Floating Lakeside Radio + YouTube Music Player (key 9) -->
+    <aside id="radio-panel" class="radio-panel glass-panel hidden" aria-label="Radio Bờ Hồ & YouTube">
+      <div class="radio-head">
+        <span class="radio-head-title">📻 Radio Bờ Hồ &amp; YouTube</span>
+        <div class="radio-head-btns">
+          <button id="btn-radio-stop" class="hud-chat-mini-btn hidden" type="button" title="Dừng phát nhạc">⏹</button>
+          <button id="btn-radio-minimize" class="hud-chat-mini-btn" type="button" title="Thu gọn (vẫn phát nhạc nền)">−</button>
+          <button id="btn-radio-close" class="hud-chat-mini-btn" type="button" title="Đóng bảng Radio">✕</button>
+        </div>
+      </div>
+
+      <!-- Compact Minimized Strip (shown while minimized so YouTube audio keeps playing smoothly!) -->
+      <div class="radio-mini-bar">
+        <span id="yt-mini-now" class="yt-mini-now">📻 Radio Bờ Hồ</span>
+        <button id="btn-radio-expand-mini" class="small-btn alt" type="button">Mở</button>
+        <button id="btn-radio-stop-mini" class="small-btn alt" type="button" title="Dừng nhạc">⏹</button>
+      </div>
+
+      <div class="radio-body">
+        <div id="radio-offline-stations" class="filter-pills radio-stations-row"></div>
+
+        <form id="yt-search-form" class="yt-search-form">
+          <input id="yt-search-input" type="text" placeholder="Tìm tên bài hát hoặc dán link YouTube..." autocomplete="off" />
+          <button id="btn-yt-search" class="small-btn" type="submit">🔍 Tìm / Phát</button>
+        </form>
+
+        <div id="yt-now-title" class="yt-now-title">🎵 Tìm tên bài hát YouTube hoặc dán link bên dưới để nghe khi câu cá!</div>
+
+        <div id="yt-player-wrap" class="yt-player-wrap hidden">
+          <iframe
+            id="yt-iframe"
+            title="Trình phát nhạc YouTube Radio Bờ Hồ"
+            src="about:blank"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowfullscreen
+            referrerpolicy="strict-origin-when-cross-origin"
+          ></iframe>
+        </div>
+
+        <div id="yt-search-results" class="yt-list-scroll hidden"></div>
+        <div id="yt-playlist" class="yt-list-scroll"></div>
+      </div>
+    </aside>
 
     <!-- Bottom context hint & compact 2-row floating action dock (zero overlap!) -->
     <div id="hud-bottom" class="hud-bottom hidden">

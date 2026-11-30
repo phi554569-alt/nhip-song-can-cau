@@ -1573,6 +1573,36 @@ export function createFishingServer(staticRoot = __dirname) {
       }
     }
 
+    // Zero-dependency YouTube Song Search Proxy for Lakeside Radio (/api/yt-search?q=...)
+    if (pathname === '/api/yt-search') {
+      const cors = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
+      const query = String(reqUrl.searchParams.get('q') || '').trim().slice(0, 120);
+      if (query.length < 2) {
+        res.writeHead(400, cors);
+        res.end(JSON.stringify({ ok: false, items: [], reason: 'Nhập tên bài hát dài hơn 2 ký tự.' }));
+        return;
+      }
+      searchYouTubePublic(query)
+        .then((items) => {
+          res.writeHead(200, cors);
+          res.end(JSON.stringify({ ok: items.length > 0, items, reason: items.length ? '' : 'Không tìm thấy video phù hợp.' }));
+        })
+        .catch(() => {
+          res.writeHead(502, cors);
+          res.end(JSON.stringify({ ok: false, items: [], reason: 'Không kết nối được YouTube lúc này — bạn có thể dán trực tiếp link YouTube để phát ngay!' }));
+        });
+      return;
+    }
+
     if (pathname === '/') pathname = '/index.html';
     const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
     const filePath = path.resolve(staticRoot, safeRel);
@@ -1649,6 +1679,136 @@ export function createFishingServer(staticRoot = __dirname) {
     clearInterval(roomTickTimer);
   });
   return { server, hub };
+}
+
+const ytSearchCache = new Map(); // normalizedQuery -> { items, ts }
+
+/**
+ * Parses YouTube search result HTML (`ytInitialData`) into clean `{ videoId, title, author, duration, thumbUrl }` items.
+ * Exported for unit testing.
+ */
+export function parseYouTubeSearchHtml(html, maxItems = 8) {
+  const markers = ['var ytInitialData = ', 'window["ytInitialData"] = ', 'ytInitialData = '];
+  let startIdx = -1;
+  for (const m of markers) {
+    const idx = html.indexOf(m);
+    if (idx >= 0) {
+      startIdx = html.indexOf('{', idx + m.length - 1);
+      break;
+    }
+  }
+  if (startIdx < 0) return [];
+
+  // Extract balanced JSON object cleanly
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let endIdx = -1;
+  const maxScan = Math.min(html.length, startIdx + 2_200_000);
+  for (let i = startIdx; i < maxScan; i++) {
+    const ch = html[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') {
+      inStr = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        endIdx = i + 1;
+        break;
+      }
+    }
+  }
+  if (endIdx < 0) return [];
+
+  let data;
+  try {
+    data = JSON.parse(html.slice(startIdx, endIdx));
+  } catch (_) {
+    return [];
+  }
+
+  const seen = new Set();
+  const items = [];
+  const readText = (obj) => {
+    if (!obj) return '';
+    if (typeof obj.simpleText === 'string') return obj.simpleText;
+    if (Array.isArray(obj.runs)) return obj.runs.map((r) => r?.text || '').join('');
+    return '';
+  };
+
+  const walk = (node, budget) => {
+    if (!node || typeof node !== 'object' || items.length >= maxItems || budget.steps-- <= 0) return;
+    if (Array.isArray(node)) {
+      for (const el of node) {
+        walk(el, budget);
+        if (items.length >= maxItems) return;
+      }
+      return;
+    }
+    if (node.videoRenderer && typeof node.videoRenderer === 'object') {
+      const vr = node.videoRenderer;
+      const vid = vr.videoId;
+      if (typeof vid === 'string' && /^[A-Za-z0-9_-]{11}$/.test(vid) && !seen.has(vid)) {
+        seen.add(vid);
+        const title = readText(vr.title).trim();
+        const author = readText(vr.ownerText || vr.longBylineText || vr.shortBylineText).trim();
+        const duration = readText(vr.lengthText).trim() || (vr.badges?.some?.((b) => /LIVE/i.test(JSON.stringify(b))) ? 'LIVE' : '');
+        if (title) {
+          items.push({
+            videoId: vid,
+            title: title.slice(0, 96),
+            author: author.slice(0, 48) || 'YouTube',
+            duration: duration.slice(0, 14),
+            thumbUrl: `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`,
+          });
+        }
+      }
+    }
+    for (const val of Object.values(node)) {
+      if (val && typeof val === 'object') {
+        walk(val, budget);
+        if (items.length >= maxItems) return;
+      }
+    }
+  };
+  walk(data, { steps: 18000 });
+  return items;
+}
+
+async function searchYouTubePublic(query) {
+  const norm = query.toLowerCase().trim();
+  const cached = ytSearchCache.get(norm);
+  if (cached && Date.now() - cached.ts < 300_000) {
+    return cached.items;
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6500);
+  try {
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+    const resp = await fetch(url, {
+      signal: ctrl.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+      },
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const html = await resp.text();
+    const items = parseYouTubeSearchHtml(html, 8);
+    if (ytSearchCache.size >= 60) {
+      const oldestKey = ytSearchCache.keys().next().value;
+      if (oldestKey) ytSearchCache.delete(oldestKey);
+    }
+    ytSearchCache.set(norm, { items, ts: Date.now() });
+    return items;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function getLanIPv4List() {
