@@ -48,7 +48,7 @@ export class AnglerRenderer {
     this.lean = 0;
     this.droop = 0;
     this.sitBlend = 1; // 1 = seated comfortably on folding stool inside the simple tent; 0 = standing/walking
-    this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1 };
+    this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1, sideFacing: 1, visible: true };
     this.speechBubble = { text: '', until: 0 };
     this.info = {
       state: 'MENU',
@@ -77,10 +77,10 @@ export class AnglerRenderer {
     this.s = clamp(layout.height / 720, 0.7, 1.3);
   }
 
-  /** Syncs smooth 3D-projected dock anchor & distance scale when viewing from the distant angled camera. */
+  /** Syncs smooth 3D-projected dock anchor, distance scale & 360° orbit facing when viewing from Góc 90°. */
   setViewState(viewState = null) {
     if (!viewState) {
-      this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1 };
+      this.viewState = { angBlend: 0, tentPos: null, anglerPos: null, scaleMult: 1, sideFacing: 1, visible: true };
       return;
     }
     this.viewState = {
@@ -88,6 +88,8 @@ export class AnglerRenderer {
       tentPos: viewState.tentPos || null,
       anglerPos: viewState.anglerPos || null,
       scaleMult: viewState.scaleMult ?? 1,
+      sideFacing: viewState.sideFacing < 0 ? -1 : 1,
+      visible: viewState.visible !== false,
     };
   }
 
@@ -297,9 +299,10 @@ export class AnglerRenderer {
         ? Math.sin(this.info.swimPhase || 0) * (this.info.headShake || 0) * 2.4 * s
         : 0;
     if (angBlend >= 0.48) {
-      // Side profile facing RIGHT: grip lifts & pulls back vividly on Hookset, dips on Bite, throbs during Fight!
+      // Side profile facing toward the lake (+1 RIGHT or -1 LEFT when orbited 180°)!
+      const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
       return {
-        x: ax + 24 * s + this.lean * 7.5 * s + biteYank - hsLift * 0.45,
+        x: ax + dir * (24 * s + this.lean * 7.5 * s + biteYank - hsLift * 0.45),
         y: fy - 46 * s + sitDrop - walkBob - hsLift + biteYank * 0.5 + fightThrob,
       };
     }
@@ -332,7 +335,7 @@ export class AnglerRenderer {
    * tidy lakeside gear props beside the tent, and a comfortable folding camp chair.
    */
   drawTentBack(ctx) {
-    if (!this.layout) return;
+    if (!this.layout || this.viewState?.visible === false) return;
     const { tx, ty, s, angBlend } = this._tentAnchor();
     const { ax, fy, s: curS } = this._base();
     if (angBlend >= 0.48) {
@@ -589,7 +592,7 @@ export class AnglerRenderer {
    * fairy lights / pennants, and staked guy-ropes (drawn AFTER angler body & arms).
    */
   drawTentFront(ctx) {
-    if (!this.layout) return;
+    if (!this.layout || this.viewState?.visible === false) return;
     const { tx, ty, s, angBlend } = this._tentAnchor();
     if (angBlend >= 0.48) {
       this._drawSideTentFront(ctx, tx, ty, s);
@@ -915,7 +918,7 @@ export class AnglerRenderer {
   }
 
   drawBody(ctx) {
-    if (!this.layout) return;
+    if (!this.layout || this.viewState?.visible === false) return;
     const { ax, fy, s, angBlend } = this._base();
     if (angBlend >= 0.48) {
       this._drawSideBody(ctx, ax, fy, s);
@@ -1040,7 +1043,7 @@ export class AnglerRenderer {
 
   /** Draws needs thought bubble & live chat speech bubble ABOVE the tent roof so they're always legible! */
   drawOverlays(ctx) {
-    if (!this.layout) return;
+    if (!this.layout || this.viewState?.visible === false) return;
     const { ax, fy, s } = this._base();
     const L = this.layout;
     const c = this.info;
@@ -1263,7 +1266,7 @@ export class AnglerRenderer {
 
   /** Draws arms + hands over the rod (3rd-person rear OR 90-degree side profile!). */
   drawArms(ctx, rodGeom) {
-    if (!this.layout) return;
+    if (!this.layout || this.viewState?.visible === false) return;
     const { ax, fy, s, angBlend } = this._base();
     if (angBlend >= 0.48) {
       this._drawSideArms(ctx, rodGeom, ax, fy, s);
@@ -1428,8 +1431,9 @@ export class AnglerRenderer {
       handleY = originY + (target.y - originY) * (0.28 + thrust * 0.18) - lift * 28 * this.s;
     } else {
       const { ax, fy, s, angBlend } = this._base();
+      const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
       const sitDrop = clamp(this.sitBlend, 0, 1) * 16 * s;
-      originX = angBlend >= 0.48 ? ax + 10 * s : ax - 16 * s;
+      originX = angBlend >= 0.48 ? ax + 10 * s * dir : ax - 16 * s;
       originY = fy - 72 * s + sitDrop;
       handleX = originX + (target.x - originX) * (0.24 + thrust * 0.12);
       handleY = originY + (target.y - originY) * (0.24 + thrust * 0.12) - lift * 16 * s;
@@ -1578,8 +1582,13 @@ export class AnglerRenderer {
     const frontX = tx + 42 * s;
     const peakBackY = ty - 118 * s;
     const peakFrontY = ty - 128 * s;
+    const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
 
     ctx.save();
+    if (dir < 0) {
+      ctx.translate(tx * 2, 0);
+      ctx.scale(-1, 1);
+    }
     // 1) Soft pier shadow + flat side-view waterproof mat & striped camp rug
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     ctx.beginPath();
@@ -1717,7 +1726,12 @@ export class AnglerRenderer {
 
   _drawSideFoldingStool(ctx, sx, sy, s, seatColor, woodColor, k) {
     const seatY = sy - 24 * s;
+    const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
     ctx.save();
+    if (dir < 0) {
+      ctx.translate(sx * 2, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.beginPath();
     ctx.ellipse(sx, sy + 1 * s, 20 * s, 4.2 * s, 0, 0, Math.PI * 2);
@@ -1771,8 +1785,13 @@ export class AnglerRenderer {
     const stride = c.moving ? Math.sin(c.walkPhase) * 10 * s : 0;
     const breath = Math.sin(this.t * (c.level === 'ok' ? 1.8 : 1.1)) * 1.2 * s - walkBob;
     const droop = this.droop * 3 * s;
+    const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
 
     ctx.save();
+    if (dir < 0) {
+      ctx.translate(ax * 2, 0);
+      ctx.scale(-1, 1);
+    }
     if (sit < 0.5) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
       ctx.beginPath();
@@ -1979,7 +1998,8 @@ export class AnglerRenderer {
     const walkBob = c.moving ? Math.abs(Math.sin(c.walkPhase)) * 3.2 * s : 0;
     const breath = Math.sin(this.t * (c.level === 'ok' ? 1.8 : 1.1)) * 1.2 * s - walkBob;
     const sitDrop = clamp(this.sitBlend, 0, 1) * 16 * s;
-    const shoulder = { x: ax + 4 * s + lean * 0.72, y: fy - 73 * s + sitDrop + breath };
+    const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
+    const shoulder = { x: ax + dir * (4 * s + lean * 0.72), y: fy - 73 * s + sitDrop + breath };
     const grip = this.getGrip();
 
     const reel = quad(rodGeom.buttX, rodGeom.buttY, rodGeom.ctrlX, rodGeom.ctrlY, rodGeom.tipX, rodGeom.tipY, 0.14);
@@ -1989,7 +2009,7 @@ export class AnglerRenderer {
     else if (c.state === 'BITE') ang = 0.4 + Math.sin(performance.now() * 0.05) * 0.3;
     const dragBackoff = c.state === 'REELING' && c.isSurging && !c.isReeling;
     const handCrank = dragBackoff
-      ? { x: reel.x - 8 * s, y: reel.y + 8 * s }
+      ? { x: reel.x - 8 * s * dir, y: reel.y + 8 * s }
       : { x: reel.x + Math.cos(ang) * 6.5 * s, y: reel.y + 4 * s + Math.sin(ang) * 6.5 * s };
 
     ctx.save();
@@ -2000,8 +2020,8 @@ export class AnglerRenderer {
       ctx.strokeStyle = shade(o.shirt, k * 0.86);
       ctx.lineWidth = 8.2 * s;
       ctx.beginPath();
-      ctx.moveTo(shoulder.x + 2 * s, shoulder.y);
-      ctx.quadraticCurveTo((shoulder.x + handCrank.x) * 0.5 + 4 * s, (shoulder.y + handCrank.y) * 0.5 + 12 * s, handCrank.x, handCrank.y);
+      ctx.moveTo(shoulder.x + 2 * s * dir, shoulder.y);
+      ctx.quadraticCurveTo((shoulder.x + handCrank.x) * 0.5 + 4 * s * dir, (shoulder.y + handCrank.y) * 0.5 + 12 * s, handCrank.x, handCrank.y);
       ctx.stroke();
       ctx.fillStyle = shade(SKIN, k * 0.92);
       ctx.beginPath();
@@ -2013,7 +2033,7 @@ export class AnglerRenderer {
     ctx.lineWidth = 9 * s;
     ctx.beginPath();
     ctx.moveTo(shoulder.x, shoulder.y);
-    ctx.quadraticCurveTo((shoulder.x + grip.x) * 0.5 - 2 * s, (shoulder.y + grip.y) * 0.5 + 13 * s, grip.x, grip.y);
+    ctx.quadraticCurveTo((shoulder.x + grip.x) * 0.5 - 2 * s * dir, (shoulder.y + grip.y) * 0.5 + 13 * s, grip.x, grip.y);
     ctx.stroke();
     ctx.fillStyle = shade(SKIN, k * 1.04);
     ctx.beginPath();
@@ -2035,8 +2055,13 @@ export class AnglerRenderer {
     const peakFrontY = ty - 128 * s;
     const eaveBackY = ty - 72 * s;
     const eaveFrontY = ty - 92 * s;
+    const dir = this.viewState?.sideFacing < 0 ? -1 : 1;
 
     ctx.save();
+    if (dir < 0) {
+      ctx.translate(tx * 2, 0);
+      ctx.scale(-1, 1);
+    }
     // 1) Rear-left side canvas wall panel (leaves right front completely open so angler is 100% visible!)
     const wallGrad = ctx.createLinearGradient(backX, eaveBackY, tx - 14 * s, ty);
     wallGrad.addColorStop(0, shade(pal.canvasMid, k));

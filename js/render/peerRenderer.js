@@ -13,7 +13,18 @@ function clamp(v, min, max) {
 
 export function drawRemotePeers(
   ctx,
-  { peers, mySpot = 1, layout, waterToScreen, atmosphere, cameraMode = 'third', angBlend = 0, projectWorld = null }
+  {
+    peers,
+    mySpot = 1,
+    layout,
+    waterToScreen,
+    atmosphere,
+    cameraMode = 'third',
+    angBlend = 0,
+    orbitBlend = 0,
+    sideFacing = 1,
+    projectWorld = null,
+  }
 ) {
   if (!peers || peers.size === 0) return;
 
@@ -57,13 +68,16 @@ export function drawRemotePeers(
     // In 3rd-person view, plant feet strictly ON the foreground dock/shore below L.shoreY!
     let py = clamp(L.shoreY + 34 * baseS - (1 - scale) * 10 * baseS, L.shoreY + 22 * baseS, L.height - 6);
 
-    // In 90-degree side view, anchor remote peers along the left shoreline/pier depth axis!
+    // In 90-degree side view, anchor remote peers along the 3D pier (follows full 360° camera orbit!)
+    const peerFacing = sideFacing < 0 ? -1 : 1;
     if (ab > 0.005) {
       const peerWorldX = clamp(side * (3.6 + idx * 2.5), -11.5, 11.5);
       const proj = projectWorld ? projectWorld(peerWorldX, 0.94, 4.8) : null;
+      if (orbitBlend > 0.35 && !proj) continue;
+      const maxAngX = orbitBlend > 0.01 ? L.width - 22 : L.width * 0.34;
       const angPx = proj
-        ? clamp(proj.sx * L.width, 22, L.width * 0.34)
-        : clamp(L.width * (0.175 - peerWorldX * 0.008), 22, L.width * 0.34);
+        ? clamp(proj.sx * L.width, 22, maxAngX)
+        : clamp(L.width * (0.175 - peerWorldX * 0.008), 22, maxAngX);
       const angPy = proj
         ? clamp(proj.sy * L.height + 6 * baseS, L.waterY + 34, L.height - 14)
         : clamp(L.height * (0.63 + peerWorldX * 0.018), L.waterY + 34, L.height - 14);
@@ -107,12 +121,12 @@ export function drawRemotePeers(
       ctrlX = (buttX + tipX) * 0.5 + side * -12 * baseS;
       ctrlY = (buttY + tipY) * 0.5 - 32 * baseS;
     } else {
-      buttX = px + (ab > 0.5 ? 12 * s : side * -12 * s);
+      buttX = px + (ab > 0.5 ? 12 * s * peerFacing : side * -12 * s);
       buttY = py - 42 * s;
       const rodLen = 118 * s;
       const rearTipX = buttX + Math.sin(angle) * rodLen * 0.65 + (peer.bobberActive ? (bobPos.x - buttX) * bend * 0.16 : 0);
       const rearTipY = buttY - rodLen * (0.9 - bend * 0.25);
-      const sideTipX = buttX + rodLen * 0.88 + (peer.bobberActive ? (bobPos.x - buttX) * bend * 0.14 : 0);
+      const sideTipX = buttX + rodLen * 0.88 * peerFacing + (peer.bobberActive ? (bobPos.x - buttX) * bend * 0.14 : 0);
       const sideTipY = buttY - rodLen * (0.48 - bend * 0.28);
       tipX = rearTipX + (sideTipX - rearTipX) * ab;
       tipY = rearTipY + (sideTipY - rearTipY) * ab;

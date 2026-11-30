@@ -70,6 +70,21 @@ body {
   cursor: crosshair;
 }
 
+.game-canvas.orbiting {
+  cursor: grabbing !important;
+}
+
+.orbit-reset-btn {
+  border-color: rgba(82, 180, 255, 0.55) !important;
+  background: rgba(10, 32, 54, 0.86) !important;
+  color: #bae6fd !important;
+}
+
+.orbit-reset-btn:hover {
+  border-color: rgba(66, 224, 190, 0.85) !important;
+  color: #f0fdfa !important;
+}
+
 /* =========================================================================
    Minimalist Top HUD (Single-row compact on desktop, graceful non-overlapping wrap on narrow screens!)
    ========================================================================= */

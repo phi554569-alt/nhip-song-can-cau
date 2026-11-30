@@ -214,6 +214,7 @@ class FishingGame {
       onPlaceNest: () => this.placeNest(),
       onEat: () => this.quickConsume('food'),
       onDrink: () => this.quickConsume('drink'),
+      onOrbitReset: () => this.resetCameraOrbit(true),
       onResetSave: () => this.resetAllProgress(),
     });
 
@@ -223,6 +224,10 @@ class FishingGame {
       onActionRelease: () => this.handleActionRelease(),
       onRetrieveRequest: () => this.requestRetrieve(),
       onSecondaryAction: () => this.handleSecondaryAction(),
+      canOrbitCamera: () => this.canOrbitCamera(),
+      onOrbitDrag: (dx, dy) => this.handleOrbitDrag(dx, dy),
+      onOrbitZoom: (deltaY) => this.handleOrbitZoom(deltaY),
+      onOrbitReset: () => this.resetCameraOrbit(true),
       onPauseOrEscape: () => this.handlePauseOrEscape(),
       onToggleOverlay: (name) => this.toggleOverlay(GAME_STATES[name]),
       onFocusChat: () => this.focusLiveChat(),
@@ -901,19 +906,58 @@ class FishingGame {
   setCameraMode(mode) {
     if (this.fsm.is(GAME_STATES.MENU)) return;
     const next = mode === 'first' ? 'first' : mode === 'angled' ? 'angled' : 'third';
-    if (this.save.settings.cameraMode === next) return;
+    if (this.save.settings.cameraMode === next) {
+      if (next === 'angled' && this.webgl3d.isOrbited()) {
+        this.resetCameraOrbit(true);
+      }
+      return;
+    }
     this.save.settings.cameraMode = next;
     this.sound.unlock();
     this.sound.playClick();
     this.ui.updateHUD(this.save, this.timeWeather);
+    this.ui.updateContextHint(this.fsm.state, false);
     this._persistSave();
     const toastMsg =
       next === 'first'
         ? '👁 Góc nhìn 1 (Nhập vai) — Mũi tên di chuyển · Chuột chỉnh cần'
         : next === 'angled'
-        ? '🎥 Góc nghiêng 90° từ xa (Nhìn ngang) — Quăng cần từ trái sang phải trên mặt hồ'
+        ? '🎥 Góc nhìn 90° — Kéo chuột phải / chuột giữa (hoặc Alt+kéo) để xoay 360° · Lăn chuột thu phóng'
         : '👁 Góc nhìn 3 (Sau lưng) — Mũi tên di chuyển · Chuột chỉnh cần';
-    this.ui.showToast(toastMsg, 'normal', 2400);
+    this.ui.showToast(toastMsg, 'normal', 2800);
+  }
+
+  canOrbitCamera() {
+    return (
+      this.getCameraMode() === 'angled' &&
+      !this.fsm.isSimulationPaused() &&
+      !this.fsm.is(GAME_STATES.MENU) &&
+      !this.fsm.is(GAME_STATES.CATCH)
+    );
+  }
+
+  handleOrbitDrag(dx, dy) {
+    if (!this.canOrbitCamera()) return;
+    this.webgl3d.orbitBy(dx * 0.0068, dy * 0.0046);
+    this.ui.updateOrbitIndicator();
+  }
+
+  handleOrbitZoom(deltaY) {
+    if (!this.canOrbitCamera()) return;
+    const step = Math.sign(deltaY) * Math.min(0.14, Math.max(0.05, Math.abs(deltaY) * 0.001));
+    this.webgl3d.zoomBy(step);
+    this.ui.updateOrbitIndicator();
+  }
+
+  resetCameraOrbit(showToast = false) {
+    if (!this.webgl3d.isOrbited()) return;
+    this.webgl3d.resetOrbit();
+    this.sound.unlock();
+    this.sound.playClick();
+    this.ui.updateOrbitIndicator();
+    if (showToast) {
+      this.ui.showToast('🧭 Đã đặt lại Góc nhìn 90° về mặc định!', 'normal', 2000);
+    }
   }
 
   toggleCamera() {

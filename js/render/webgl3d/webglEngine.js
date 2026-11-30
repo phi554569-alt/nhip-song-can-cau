@@ -236,6 +236,8 @@ uniform float uFlow;
 uniform float uHorizonRatio;
 uniform float uShoreRatio;
 uniform float uSideView;
+uniform float uOrbitBlend;
+uniform float uWaterCenterX;
 uniform float uHasUnderwater;
 
 void main() {
@@ -243,20 +245,35 @@ void main() {
   float screenX = ndc.x * 0.5 + 0.5;
   float screenY = 0.5 - ndc.y * 0.5; // 0 = top of viewport, 1 = bottom
 
-  // Map screen coordinates into 2D gameplay water space (0..1), rotating cleanly 90 deg in Side View!
+  // Map screen coordinates into 2D gameplay water space (0..1), rotating cleanly 90 deg in Side View,
+  // and locking directly to 3D world-space water patch coordinates whenever the player orbits the 90° camera!
   float uY = (screenY - uHorizonRatio) / max(0.05, uShoreRatio - uHorizonRatio);
   float a = 1.0 - uSideView;
   float rx = screenX - 0.98 * uSideView;
   float det = a * a + 0.74 * uSideView * uSideView;
-  vec2 waterUV = clamp(
+  vec2 screenWaterUV = clamp(
     vec2((a * rx + 0.74 * uSideView * uY) / det, (-uSideView * rx + a * uY) / det),
     vec2(0.002),
     vec2(0.998)
   );
+  vec2 rawWorldUV = vec2(
+    (vWorldPos.x - uWaterCenterX) / 26.0 + 0.5,
+    1.0 - (1.8 - vWorldPos.z) / 26.0
+  );
+  float patchMask = mix(
+    1.0,
+    smoothstep(-0.08, 0.06, rawWorldUV.x) *
+      smoothstep(1.08, 0.94, rawWorldUV.x) *
+      smoothstep(-0.08, 0.06, rawWorldUV.y) *
+      smoothstep(1.08, 0.94, rawWorldUV.y),
+    uOrbitBlend
+  );
+  vec2 worldWaterUV = clamp(rawWorldUV, vec2(0.002), vec2(0.998));
+  vec2 waterUV = mix(screenWaterUV, worldWaterUV, uOrbitBlend);
 
   // Sample live 2D double-buffered ripple normal + 4-octave animated 3D capillary wavelets
   vec3 rip = texture2D(uRippleTex, waterUV).rgb;
-  vec2 simSlope = (rip.rg - 0.5) * 2.0;
+  vec2 simSlope = (rip.rg - 0.5) * 2.0 * patchMask;
 
   float flowT = uTime * (1.15 + uChoppiness * 1.55);
   float driftX = uFlow * 0.045 * uTime;
@@ -268,15 +285,15 @@ void main() {
   vec2 totalSlope = simSlope * 0.96 + ambSlope;
 
   // 1) Refracted underwater lakebed, caustics & undulating fish shadows
+  vec3 openLakeTint = mix(uWaterDeepColor, uWaterBaseColor, smoothstep(0.0, 0.95, waterUV.y)) * (0.36 + uDaylight * 0.74);
   vec3 underwaterCol;
   if (uHasUnderwater > 0.5) {
     vec2 refractUV = clamp(waterUV + totalSlope * 0.036, vec2(0.002), vec2(0.998));
     vec3 rawUnder = texture2D(uUnderwaterTex, refractUV).rgb;
     vec3 lightTint = vec3(0.28 + uDaylight * 0.74, 0.32 + uDaylight * 0.70, 0.44 + uDaylight * 0.58);
-    underwaterCol = rawUnder * lightTint;
+    underwaterCol = mix(openLakeTint, rawUnder * lightTint, patchMask);
   } else {
-    vec3 previewTint = mix(uWaterDeepColor, uWaterBaseColor, smoothstep(0.0, 0.95, waterUV.y));
-    underwaterCol = previewTint * (0.36 + uDaylight * 0.74);
+    underwaterCol = openLakeTint;
   }
   // Subtle sunlit shallow-water emerald/turquoise edge glow near foreground shore
   underwaterCol += uWaterBaseColor * smoothstep(0.65, 1.0, waterUV.y) * (0.06 + uDaylight * 0.12);
@@ -355,7 +372,7 @@ export class WebGL3DEngine {
     this.height = 720;
     this.time = 0;
 
-    // Smooth 3-mode camera state: 'third' (Góc 3) | 'first' (Góc 1) | 'angled' (Góc nghiêng từ xa)
+    // Smooth 3-mode camera state: 'third' (Góc 3) | 'first' (Góc 1) | 'angled' (Góc nghiêng 90° từ xa)
     this.cameraMode = 'third';
     this.camBlend = 0;         // 0..1 smooth blend toward 1st-person ('first')
     this.angBlend = 0;         // 0..1 smooth blend toward distant angled overlook ('angled')
@@ -369,6 +386,15 @@ export class WebGL3DEngine {
     this.walkBob = 0;
     this.camShake = 0;
 
+    // Free 3D mouse-orbit state for Góc 90° ('angled'): yaw (360°), pitch (tilt), zoom (dolly)
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.orbitZoom = 1;
+    this.targetOrbitYaw = 0;
+    this.targetOrbitPitch = 0;
+    this.targetOrbitZoom = 1;
+    this.waterCenterX = 0;
+
     // Cached zone GPU buffers (zoneId -> { buffer, vertexCount, dynamicDraw })
     this.zoneBuffers = new Map();
     this.activeZoneId = null;
@@ -377,6 +403,7 @@ export class WebGL3DEngine {
     this.projMat = Mat4.create();
     this.viewMat = Mat4.create();
     this.vpMat = Mat4.create();
+    this.invVpMat = Mat4.create();
     this.reflViewMat = Mat4.create();
     this.reflVpMat = Mat4.create();
 
@@ -455,6 +482,8 @@ export class WebGL3DEngine {
       uHorizonRatio: gl.getUniformLocation(this.waterProg, 'uHorizonRatio'),
       uShoreRatio: gl.getUniformLocation(this.waterProg, 'uShoreRatio'),
       uSideView: gl.getUniformLocation(this.waterProg, 'uSideView'),
+      uOrbitBlend: gl.getUniformLocation(this.waterProg, 'uOrbitBlend'),
+      uWaterCenterX: gl.getUniformLocation(this.waterProg, 'uWaterCenterX'),
       uHasUnderwater: gl.getUniformLocation(this.waterProg, 'uHasUnderwater'),
     };
 
@@ -566,8 +595,146 @@ export class WebGL3DEngine {
   }
 
   /**
+   * Free mouse-orbit controls for Góc nhìn 90° ('angled'):
+   * - Horizontal yaw: full 360° unbounded rotation around the lake & pier
+   * - Vertical pitch: smooth tilt from low water-skimming (5°) to overhead bird's-eye (58°)
+   * - Zoom: smooth dolly in/out (0.55× .. 1.65×)
+   */
+  orbitBy(deltaYawRad, deltaPitchRad = 0) {
+    if (Number.isFinite(deltaYawRad)) {
+      this.targetOrbitYaw += deltaYawRad;
+    }
+    if (Number.isFinite(deltaPitchRad)) {
+      this.targetOrbitPitch = Math.max(-0.2, Math.min(0.76, this.targetOrbitPitch + deltaPitchRad));
+    }
+  }
+
+  zoomBy(deltaZoom) {
+    if (!Number.isFinite(deltaZoom)) return;
+    this.targetOrbitZoom = Math.max(0.55, Math.min(1.65, this.targetOrbitZoom + deltaZoom));
+  }
+
+  resetOrbit() {
+    this.targetOrbitYaw = 0;
+    this.targetOrbitPitch = 0;
+    this.targetOrbitZoom = 1;
+  }
+
+  isOrbited() {
+    return (
+      Math.abs(this.orbitYaw) > 0.004 ||
+      Math.abs(this.orbitPitch) > 0.004 ||
+      Math.abs(this.orbitZoom - 1) > 0.008 ||
+      Math.abs(this.targetOrbitYaw) > 0.004 ||
+      Math.abs(this.targetOrbitPitch) > 0.004 ||
+      Math.abs(this.targetOrbitZoom - 1) > 0.008
+    );
+  }
+
+  getOrbitBlend() {
+    if (this.angBlend <= 0.001) return 0;
+    const raw = Math.min(
+      1,
+      Math.max(
+        Math.abs(this.orbitYaw) / 0.08,
+        Math.abs(this.orbitPitch) / 0.05,
+        Math.abs(this.orbitZoom - 1) / 0.06
+      )
+    );
+    return raw * this.angBlend;
+  }
+
+  getOrbitState() {
+    const rawDeg = ((this.orbitYaw * 180) / Math.PI) % 360;
+    const normDeg = rawDeg > 180 ? rawDeg - 360 : rawDeg < -180 ? rawDeg + 360 : rawDeg;
+    return {
+      yaw: this.orbitYaw,
+      pitch: this.orbitPitch,
+      zoom: this.orbitZoom,
+      yawDeg: Math.round(normDeg),
+      pitchDeg: Math.round((this.orbitPitch * 180) / Math.PI),
+      orbited: this.isOrbited(),
+      orbitBlend: this.getOrbitBlend(),
+    };
+  }
+
+  /** Converts normalized 2D gameplay water coords (wx, wy) to 3D world coords on the lake surface (y = 0). */
+  waterToWorld3D(wx, wy) {
+    return {
+      x: this.waterCenterX + (wx - 0.5) * 26.0,
+      y: 0,
+      z: 1.8 - (1.0 - wy) * 26.0,
+    };
+  }
+
+  /** Projects normalized 2D gameplay water coords (wx, wy) into normalized screen coords (0..1). */
+  projectWaterToScreen(wx, wy) {
+    const pt = this.waterToWorld3D(wx, wy);
+    return this.projectWorld(pt.x, 0, pt.z);
+  }
+
+  /** Unprojects a screen ray (sxNorm, syNorm in 0..1) onto the 3D water plane y = 0 -> gameplay (wx, wy). */
+  unprojectScreenToWater(sxNorm, syNorm) {
+    const inv = this.invVpMat;
+    if (!inv) return null;
+    const ndcX = sxNorm * 2 - 1;
+    const ndcY = 1 - syNorm * 2;
+    const unproj = (zNdc) => {
+      const x = inv[0] * ndcX + inv[4] * ndcY + inv[8] * zNdc + inv[12];
+      const y = inv[1] * ndcX + inv[5] * ndcY + inv[9] * zNdc + inv[13];
+      const z = inv[2] * ndcX + inv[6] * ndcY + inv[10] * zNdc + inv[14];
+      const w = inv[3] * ndcX + inv[7] * ndcY + inv[11] * zNdc + inv[15];
+      if (Math.abs(w) < 1e-7) return null;
+      return [x / w, y / w, z / w];
+    };
+    const nearPt = unproj(-1);
+    const farPt = unproj(1);
+    if (!nearPt || !farPt) return null;
+
+    const dx = farPt[0] - nearPt[0];
+    const dy = farPt[1] - nearPt[1];
+    const dz = farPt[2] - nearPt[2];
+
+    let worldX;
+    let worldZ;
+    let hitWater = false;
+    if (Math.abs(dy) > 1e-5) {
+      const t = -nearPt[1] / dy;
+      if (t > 0 && t < 1.25) {
+        worldX = nearPt[0] + dx * t;
+        worldZ = nearPt[2] + dz * t;
+        hitWater = true;
+      }
+    }
+    if (!hitWater) {
+      // Cursor is above the horizon: aim cleanly toward the far lake edge along the horizontal ray direction
+      const hLen = Math.hypot(dx, dz) || 1;
+      worldX = nearPt[0] + (dx / hLen) * 32.0;
+      worldZ = nearPt[2] + (dz / hLen) * 32.0;
+    }
+
+    const rawWx = (worldX - this.waterCenterX) / 26.0 + 0.5;
+    const rawWy = 1.0 - (1.8 - worldZ) / 26.0;
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const inWater =
+      hitWater &&
+      worldZ <= 2.35 &&
+      rawWx >= -0.08 &&
+      rawWx <= 1.08 &&
+      rawWy >= -0.08 &&
+      rawWy <= 1.08;
+    return {
+      wx: clamp(rawWx, 0.02, 0.98),
+      wy: clamp(rawWy, 0.04, 0.96),
+      inWater,
+      worldX,
+      worldZ,
+    };
+  }
+
+  /**
    * Smoothly updates 1st-person / 3rd-person / distant angled camera tracking the walked angler,
-   * walking head-bob, and fish surge shake.
+   * walking head-bob, fish surge shake, and 90° free mouse-orbit damping.
    */
   updateCamera(
     dt,
@@ -593,7 +760,20 @@ export class WebGL3DEngine {
     this.angBlend += (targetAng - this.angBlend) * camRate;
     if (Math.abs(targetFp - this.camBlend) < 0.0005) this.camBlend = targetFp;
     if (Math.abs(targetAng - this.angBlend) < 0.0005) this.angBlend = targetAng;
-    this.activeHorizonRatio = WATER_CONFIG.HORIZON_RATIO + (0.325 - WATER_CONFIG.HORIZON_RATIO) * this.angBlend;
+
+    // Smooth inertia for 90° mouse-orbit rotation & dolly zoom (snaps cleanly to exact 0/1 at rest)
+    const orbitRate = Math.min(1, dt * 13.5);
+    this.orbitYaw += (this.targetOrbitYaw - this.orbitYaw) * orbitRate;
+    this.orbitPitch += (this.targetOrbitPitch - this.orbitPitch) * orbitRate;
+    this.orbitZoom += (this.targetOrbitZoom - this.orbitZoom) * orbitRate;
+    if (Math.abs(this.targetOrbitYaw - this.orbitYaw) < 0.0004) this.orbitYaw = this.targetOrbitYaw;
+    if (Math.abs(this.targetOrbitPitch - this.orbitPitch) < 0.0004) this.orbitPitch = this.targetOrbitPitch;
+    if (Math.abs(this.targetOrbitZoom - this.orbitZoom) < 0.0004) this.orbitZoom = this.targetOrbitZoom;
+
+    const baseHorizon = WATER_CONFIG.HORIZON_RATIO + (0.325 - WATER_CONFIG.HORIZON_RATIO) * this.angBlend;
+    if (this.getOrbitBlend() <= 0.001) {
+      this.activeHorizonRatio = baseHorizon;
+    }
     this.activeShoreRatio = WATER_CONFIG.SHORE_RATIO + (0.94 - WATER_CONFIG.SHORE_RATIO) * this.angBlend;
 
     const targetAnglerX = (anglerWx - 0.54) * 7.6; // Walk across 3D dock/bank (-2.9 .. +2.3)
@@ -602,7 +782,7 @@ export class WebGL3DEngine {
     this.spotWorldOffsetX += (spotOffsetX - this.spotWorldOffsetX) * Math.min(1, dt * 3.5);
     this.anglerDepth += (anglerDepth - this.anglerDepth) * blend;
     // Keep 3D camera & scenery rock-steady when moving the mouse pointer!
-    // Mouse pointer ONLY adjusts the fishing rod & aim reticle; only Arrow/WASD walking moves the camera.
+    // Mouse pointer ONLY adjusts the fishing rod & aim reticle; only Arrow/WASD walking or explicit orbit-drag moves the camera.
     this.camYawOffset = 0;
     this.camXOffset = 0;
 
@@ -628,6 +808,7 @@ export class WebGL3DEngine {
 
   /** Exposes smooth camera blend weights & water ratios so 2D overlays stay pixel-aligned with 3D world. */
   getCameraMetrics() {
+    const orbitBlend = this.getOrbitBlend();
     return {
       cameraMode: this.cameraMode,
       fpBlend: this.camBlend,
@@ -637,6 +818,11 @@ export class WebGL3DEngine {
       anglerWorldX: this.anglerWorldX,
       anglerDepth: this.anglerDepth,
       spotWorldOffsetX: this.spotWorldOffsetX,
+      orbitYaw: this.orbitYaw,
+      orbitPitch: this.orbitPitch,
+      orbitZoom: this.orbitZoom,
+      orbitBlend,
+      sideFacing: Math.cos(this.orbitYaw) >= 0 ? 1 : -1,
     };
   }
 
@@ -746,14 +932,47 @@ export class WebGL3DEngine {
     const tgt1Y = cam1Y - 6.61; // Calibrated for 54 deg FOV -> far water horizon at ~36.4% screen Y!
     const tgt1Z = cam1Z - 44.0;
 
-    // 3) True 90-degree distant side camera (looking straight sideways across the pier & full lake!)
-    //    Left side of screen = pier/shore/tent/angler (+Z); Right side of screen = open panoramic lake (-Z)!
-    const camAngX = pegX * 0.55 + this.anglerWorldX * 0.35 + 22.0;
-    const camAngY = 7.4;
-    const camAngZ = -7.2 + (this.anglerDepth - 0.35) * 1.1;
-    const tgtAngX = pegX * 0.55 + this.anglerWorldX * 0.35 - 24.0;
-    const tgtAngY = -0.6;
-    const tgtAngZ = camAngZ; // Exact 90.0° perpendicular side profile!
+    // 3) True 90-degree distant side camera with free 360° mouse-orbit + pitch tilt + dolly zoom!
+    //    At default (orbitYaw = 0, orbitPitch = 0, orbitZoom = 1):
+    //    camAng = [baseX + 22.0, 7.4, baseZ], tgtAng = [baseX - 24.0, -0.6, baseZ] (bit-for-bit exact!).
+    const baseAngX = pegX * 0.55 + this.anglerWorldX * 0.35;
+    const baseAngZ = -7.2 + (this.anglerDepth - 0.35) * 1.1;
+    this.waterCenterX = baseAngX;
+    const oYaw = previewMode ? 0 : this.orbitYaw;
+    const oPitch = previewMode ? 0 : this.orbitPitch;
+    const oZoom = previewMode ? 1 : this.orbitZoom;
+
+    let camAngX;
+    let camAngY;
+    let camAngZ;
+    let tgtAngX;
+    let tgtAngY;
+    let tgtAngZ;
+    if (oYaw === 0 && oPitch === 0 && oZoom === 1) {
+      camAngX = baseAngX + 22.0;
+      camAngY = 7.4;
+      camAngZ = baseAngZ;
+      tgtAngX = baseAngX - 24.0;
+      tgtAngY = -0.6;
+      tgtAngZ = baseAngZ;
+    } else {
+      const pivotY = 0.8;
+      const elev0 = Math.atan2(6.6, 22.0);
+      const radius0 = Math.hypot(22.0, 6.6);
+      const elev = Math.max(0.09, Math.min(1.06, elev0 + oPitch));
+      const R = radius0 * oZoom;
+      const horizR = R * Math.cos(elev);
+      const cosY = Math.cos(oYaw);
+      const sinY = Math.sin(oYaw);
+      const tgtDist = 24.0 * oZoom * (Math.cos(elev) / Math.cos(elev0));
+
+      camAngX = baseAngX + cosY * horizR;
+      camAngY = Math.max(1.35, pivotY + R * Math.sin(elev));
+      camAngZ = baseAngZ + sinY * horizR;
+      tgtAngX = baseAngX - cosY * tgtDist;
+      tgtAngY = pivotY - 1.4 * oZoom;
+      tgtAngZ = baseAngZ - sinY * tgtDist;
+    }
 
     const camX = mix3(cam3X, cam1X, camAngX) + shakeX;
     const camY = mix3(cam3Y, cam1Y, camAngY) + shakeY;
@@ -762,14 +981,21 @@ export class WebGL3DEngine {
     const targetY = mix3(tgt3Y, tgt1Y, tgtAngY);
     const targetZ = mix3(tgt3Z, tgt1Z, tgtAngZ);
 
-    // Exact yaw-aware infinite horizon NDC for SKY_FS (zero sky-water seam in Góc 3, Góc 1, Góc nghiêng & transitions!)
+    // Exact yaw-aware infinite horizon NDC for SKY_FS (zero sky-water seam in Góc 3, Góc 1, Góc nghiêng & 360° orbit!)
     const horizDist = Math.max(1, Math.hypot(camX - targetX, camZ - targetZ));
     const pitchTan = (camY - targetY) / horizDist;
     const horizonNdc = pitchTan / Math.tan(fovRad * 0.5);
     const yawRad = Math.atan2(targetX - camX, -(targetZ - camZ));
+    const liveOrbitBlend = previewMode ? 0 : this.getOrbitBlend();
+    if (!previewMode && liveOrbitBlend > 0.001) {
+      const baseHorizon = WATER_CONFIG.HORIZON_RATIO + (0.325 - WATER_CONFIG.HORIZON_RATIO) * this.angBlend;
+      const projHorizon = Math.max(0.04, Math.min(0.78, 0.5 - horizonNdc * 0.5));
+      this.activeHorizonRatio = baseHorizon + (projHorizon - baseHorizon) * liveOrbitBlend;
+    }
 
     Mat4.lookAt(this.viewMat, [camX, camY, camZ], [targetX, targetY, targetZ], [0, 1, 0]);
     Mat4.multiply(this.vpMat, this.projMat, this.viewMat);
+    Mat4.invert(this.invVpMat, this.vpMat);
 
     // Mirrored camera below water surface for planar reflection FBO
     Mat4.lookAt(this.reflViewMat, [camX, -camY, camZ], [targetX, -targetY, targetZ], [0, 1, 0]);
@@ -804,6 +1030,8 @@ export class WebGL3DEngine {
       horizonRatio: previewMode ? WATER_CONFIG.HORIZON_RATIO : this.activeHorizonRatio,
       shoreRatio: previewMode ? WATER_CONFIG.SHORE_RATIO : this.activeShoreRatio,
       sideView: previewMode ? 0 : wAng,
+      orbitBlend: liveOrbitBlend,
+      waterCenterX: baseAngX,
       fogDensity: zone.id === 'mangrove_swamp' ? 0.0092 : zone.id === 'deep_ocean' ? 0.0066 : 0.0074,
     };
 
@@ -940,6 +1168,8 @@ export class WebGL3DEngine {
     gl.uniform1f(loc.uHorizonRatio, common.horizonRatio ?? WATER_CONFIG.HORIZON_RATIO);
     gl.uniform1f(loc.uShoreRatio, common.shoreRatio ?? WATER_CONFIG.SHORE_RATIO);
     gl.uniform1f(loc.uSideView, common.sideView ?? 0);
+    if (loc.uOrbitBlend) gl.uniform1f(loc.uOrbitBlend, common.orbitBlend ?? 0);
+    if (loc.uWaterCenterX) gl.uniform1f(loc.uWaterCenterX, common.waterCenterX ?? 0);
     gl.uniform1f(loc.uHasUnderwater, hasUnderwater ? 1.0 : 0.0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);

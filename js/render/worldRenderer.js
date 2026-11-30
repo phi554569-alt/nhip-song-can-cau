@@ -52,6 +52,9 @@ export class WorldRenderer {
     this.angler = anglerRenderer;
     this.webgl3d = webgl3d;
     this.angBlend = 0;
+    this.orbitBlend = 0;
+    this.orbitYaw = 0;
+    this.sideFacing = 1;
     this.layout = {
       width: 1280,
       height: 720,
@@ -101,10 +104,21 @@ export class WorldRenderer {
     // Smooth 90-degree rotation matching WebGL WATER_FS: pier on LEFT (wy=1), deep far water on RIGHT (wy=0)!
     const uX = wx * (1 - s) + (0.98 - wy * 0.74) * s;
     const uY = wy * (1 - s) + wx * s;
-    return {
-      x: L.waterX + uX * L.waterW,
-      y: L.waterY + uY * L.waterH,
-    };
+    const xA = L.waterX + uX * L.waterW;
+    const yA = L.waterY + uY * L.waterH;
+
+    // When the player freely orbits the 90° 3D camera, lock all 2D water entities to exact 3D projection!
+    const ob = this.orbitBlend || 0;
+    if (ob > 0.001 && this.webgl3d?.isAvailable() && typeof this.webgl3d.projectWaterToScreen === 'function') {
+      const p3 = this.webgl3d.projectWaterToScreen(wx, wy);
+      if (p3) {
+        return {
+          x: lerp(xA, p3.sx * L.width, ob),
+          y: lerp(yA, p3.sy * L.height, ob),
+        };
+      }
+    }
+    return { x: xA, y: yA };
   }
 
   screenToWater(sx, sy) {
@@ -123,13 +137,25 @@ export class WorldRenderer {
     const a = 1 - s;
     const rx = uX - 0.98 * s;
     const det = a * a + 0.74 * s * s;
-    const wx = (a * rx + 0.74 * s * uY) / det;
-    const wy = (-s * rx + a * uY) / det;
-    return {
-      wx: clamp(wx, 0.02, 0.98),
-      wy: clamp(wy, 0.04, 0.96),
-      inWater: sy >= L.waterY - 24 && sy <= L.shoreY + 30 && (s < 0.5 || sx >= L.width * 0.21),
-    };
+    const wxA = clamp((a * rx + 0.74 * s * uY) / det, 0.02, 0.98);
+    const wyA = clamp((-s * rx + a * uY) / det, 0.04, 0.96);
+    const inWaterA = sy >= L.waterY - 24 && sy <= L.shoreY + 30 && (s < 0.5 || sx >= L.width * 0.21);
+
+    const ob = this.orbitBlend || 0;
+    if (ob > 0.001 && this.webgl3d?.isAvailable() && typeof this.webgl3d.unprojectScreenToWater === 'function') {
+      const w3 = this.webgl3d.unprojectScreenToWater(sx / Math.max(1, L.width), sy / Math.max(1, L.height));
+      if (w3) {
+        if (ob >= 0.995) {
+          return { wx: w3.wx, wy: w3.wy, inWater: w3.inWater };
+        }
+        return {
+          wx: clamp(lerp(wxA, w3.wx, ob), 0.02, 0.98),
+          wy: clamp(lerp(wyA, w3.wy, ob), 0.04, 0.96),
+          inWater: ob > 0.5 ? w3.inWater : inWaterA,
+        };
+      }
+    }
+    return { wx: wxA, wy: wyA, inWater: inWaterA };
   }
 
   /**
@@ -194,12 +220,20 @@ export class WorldRenderer {
       return { buttX, buttY, ctrlX: ctrlX3, ctrlY: ctrlY3, tipX: pullX, tipY: pullY };
     }
 
-    // 90-degree side-profile rod geometry (Góc 2): sweeps dramatically RIGHTWARD out over the panoramic lake!
-    // Showcases crisp bait-nibble tip dips, sharp BITE downward yank, explosive overhead HOOKSET whip, & heavy fight C-bend!
+    // 90-degree side-profile rod geometry (Góc 2): sweeps dramatically out over the panoramic lake!
+    // Automatically mirrors horizontal facing (+1 RIGHT / -1 LEFT) & adapts smoothly across full 360° camera orbit!
+    const dir = this.sideFacing < 0 ? -1 : 1;
+    const ob = this.orbitBlend || 0;
+    const sideSpan = ob > 0.001 ? lerp(1, 0.34 + 0.66 * Math.abs(Math.cos(this.orbitYaw || 0)), ob) : 1;
     const rodLenS = Math.min(L.height * 0.38, 265) * 0.8;
     const biteYankY = state === GAME_STATES.BITE ? 22 + Math.sin((physics.bite?.timer || 0) * 26) * 9 : 0;
-    const sideTipBaseX = buttX + rodLenS * (0.86 + swing * 0.18 - hsArc * 0.44) + jitter;
+    let sideTipBaseX = buttX + dir * sideSpan * rodLenS * (0.86 + swing * 0.18 - hsArc * 0.44) + jitter;
     const sideTipBaseY = buttY - rodLenS * (0.52 + pitch * 0.34 - swing * 0.24 + hsArc * 0.54);
+    if (ob > 0.01 && sideSpan < 0.88 && physics.aim) {
+      const aimPt = this.waterToScreen(physics.aim.wx, physics.aim.wy);
+      const aimSteer = clamp((aimPt.x - buttX) * 0.28, -rodLenS * 0.55, rodLenS * 0.55);
+      sideTipBaseX += aimSteer * (1 - sideSpan);
+    }
     let sideTipX = sideTipBaseX;
     let sideTipY = sideTipBaseY;
 
@@ -213,14 +247,14 @@ export class WorldRenderer {
         biteYankY +
         fightThrob * 9.5;
     } else if (state === GAME_STATES.CHARGING) {
-      // Dramatic side-profile backswing cocking over the angler's left shoulder!
-      sideTipX = buttX - rodLenS * (0.14 + physics.castPower * 0.48);
+      // Dramatic side-profile backswing cocking over the angler's back shoulder!
+      sideTipX = buttX - dir * sideSpan * rodLenS * (0.14 + physics.castPower * 0.48);
       sideTipY = buttY - rodLenS * (0.86 - physics.castPower * 0.22);
     }
 
     const ctrlXS =
       lerp(buttX, sideTipX, 0.5) +
-      rodLenS * (state === GAME_STATES.CHARGING ? -0.1 : 0.08 + bend * 0.08 - hsArc * 0.14);
+      dir * sideSpan * rodLenS * (state === GAME_STATES.CHARGING ? -0.1 : 0.08 + bend * 0.08 - hsArc * 0.14);
     const ctrlYS = lerp(buttY, sideTipY, 0.46) - rodLenS * (0.24 + bend * 0.26 + hsArc * 0.2);
 
     return {
@@ -376,10 +410,16 @@ export class WorldRenderer {
       : null;
     if (camMetrics) {
       this.angBlend = camMetrics.angBlend || 0;
+      this.orbitBlend = camMetrics.orbitBlend || 0;
+      this.orbitYaw = camMetrics.orbitYaw || 0;
+      this.sideFacing = camMetrics.sideFacing < 0 ? -1 : 1;
       this._applyWaterRatios(camMetrics.horizonRatio, camMetrics.shoreRatio);
     } else {
       const targetAng = cameraMode === 'angled' ? 1 : 0;
       this.angBlend += (targetAng - this.angBlend) * 0.16;
+      this.orbitBlend = 0;
+      this.orbitYaw = 0;
+      this.sideFacing = 1;
       this._applyWaterRatios(
         lerp(WATER_CONFIG.HORIZON_RATIO, 0.325, this.angBlend),
         lerp(WATER_CONFIG.SHORE_RATIO, 0.94, this.angBlend)
@@ -391,6 +431,10 @@ export class WorldRenderer {
       // Pure WebGL 3D Scenery + Planar Water Reflection + GPU Refracted Water + 3D Foreground Shore
       waterSim.prepareUnderwaterCanvas(atmosphere, drawUnderwater);
       this.webgl3d.render({ zone, atmosphere, waterSim });
+      // Keep 2D water horizon synchronized on the exact same frame when pitching the 3D orbit camera!
+      if (this.orbitBlend > 0.001) {
+        this._applyWaterRatios(this.webgl3d.activeHorizonRatio, this.webgl3d.activeShoreRatio);
+      }
       // Crisp unrefracted floating lily pads, leaves & sea foam on top of 3D water (skipping 3D buoy/ice)
       this.env.drawFloatingSurface(ctx, L.waterX, L.waterY, L.waterW, L.waterH, waterSim, atmosphere, true);
     } else {
@@ -401,7 +445,7 @@ export class WorldRenderer {
       this.env.drawFloatingSurface(ctx, L.waterX, L.waterY, L.waterW, L.waterH, waterSim, atmosphere, false);
     }
 
-    // Project 3D wooden dock / shore anchor so tent & angler stay glued to the 3D pier in distant angled view!
+    // Project 3D wooden dock / shore anchor so tent & angler stay glued to the 3D pier across 360° orbit!
     const project3D = use3d && typeof this.webgl3d.projectWorld === 'function'
       ? (x, y, z) => this.webgl3d.projectWorld(x, y, z)
       : null;
@@ -412,11 +456,15 @@ export class WorldRenderer {
       const pTent = project3D ? project3D(0, 0.94, 5.2) : null;
       const pAng = project3D ? project3D(aWorldX, 0.94, aWorldZ) : null;
       const baseS = clamp(L.height / 720, 0.7, 1.3);
+      const ob = this.orbitBlend;
+      const distScale = pAng && ob > 0.001 ? clamp(22.78 / Math.max(7.5, pAng.cw), 0.42, 1.48) : 1;
       this.angler.setViewState({
         angBlend,
         tentPos: pTent ? { x: pTent.sx * L.width, y: pTent.sy * L.height + 6 * baseS } : null,
         anglerPos: pAng ? { x: pAng.sx * L.width, y: pAng.sy * L.height + 6 * baseS } : null,
-        scaleMult: 0.68,
+        scaleMult: 0.68 * lerp(1, distScale, ob),
+        sideFacing: this.sideFacing,
+        visible: !(ob > 0.35 && !pAng && !pTent),
       });
     } else {
       this.angler.setViewState(null);
@@ -513,6 +561,8 @@ export class WorldRenderer {
         atmosphere,
         cameraMode,
         angBlend,
+        orbitBlend: this.orbitBlend,
+        sideFacing: this.sideFacing,
         projectWorld: project3D,
       });
     }
@@ -1749,7 +1799,7 @@ export class WorldRenderer {
       baseY = lerp(baseY, ay, angBlend);
     }
     const rodLift = (isFirstPerson ? 95 : 122) * lerp(1, 0.62, angBlend);
-    const sideReach = isFirstPerson ? 0 : 62 * angBlend;
+    const sideReach = isFirstPerson ? 0 : 62 * angBlend * (this.sideFacing < 0 ? -1 : 1);
     const tipX = baseX + (bob.x - baseX) * 0.16 + sideReach + shake;
     const tipY = baseY - rodLift + (isBite ? 18 : 0);
 

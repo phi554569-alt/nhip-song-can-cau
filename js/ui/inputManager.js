@@ -12,6 +12,7 @@ export class InputManager {
     this.primaryPointerId = null;
     this.pointerPos = { x: 0, y: 0 };
     this.pointerInside = false;
+    this.orbitDrag = null; // { pointerId, button, startX, startY, lastX, lastY, dragged }
 
     this.spaceHeld = false;
     this.keys = new Set();
@@ -58,6 +59,22 @@ export class InputManager {
     this.activePointers.clear();
     this.primaryPointerId = null;
     this.spaceHeld = false;
+    this._endOrbitDrag(false);
+  }
+
+  _endOrbitDrag(fireTapAction = false) {
+    if (!this.orbitDrag) return;
+    const prev = this.orbitDrag;
+    this.orbitDrag = null;
+    this.canvas?.classList?.remove?.('orbiting');
+    if (fireTapAction && !prev.dragged) {
+      if (prev.button === 2) {
+        if (this.cb.onSecondaryAction) this.cb.onSecondaryAction();
+        else this.cb.onRetrieveRequest?.();
+      } else if (prev.button === 1) {
+        this.cb.onOrbitReset?.();
+      }
+    }
   }
 
   _getCanvasCoords(e) {
@@ -73,17 +90,53 @@ export class InputManager {
       e.preventDefault();
     });
 
-    this.canvas.addEventListener('pointerdown', (e) => {
-      // Right-click triggers Rhythm Beat during REELING, or quick retrieve during WAITING
-      if (e.pointerType === 'mouse' && e.button === 2) {
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.cb.canOrbitCamera?.()) return;
         e.preventDefault();
-        if (this.cb.onSecondaryAction) this.cb.onSecondaryAction();
-        else this.cb.onRetrieveRequest?.();
-        return;
-      }
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+        this.cb.onOrbitZoom?.(e.deltaY);
+      },
+      { passive: false }
+    );
 
+    this.canvas.addEventListener('pointerdown', (e) => {
       const coords = this._getCanvasCoords(e);
+      const canOrbit = Boolean(this.cb.canOrbitCamera?.());
+
+      // In Góc 90°, Right-drag, Middle-drag, or Alt+Left-drag smoothly orbits the 3D camera!
+      // Quick right-click (<= 5px drag) STILL fires Secondary Action (retrieve / rhythm beat)!
+      if (e.pointerType === 'mouse') {
+        const isOrbitBtn = e.button === 2 || e.button === 1 || (e.button === 0 && e.altKey);
+        if (canOrbit && isOrbitBtn) {
+          e.preventDefault();
+          try {
+            this.canvas.setPointerCapture(e.pointerId);
+          } catch (_) {}
+          this.orbitDrag = {
+            pointerId: e.pointerId,
+            button: e.button,
+            startX: coords.x,
+            startY: coords.y,
+            lastX: coords.x,
+            lastY: coords.y,
+            dragged: false,
+          };
+          if (e.button === 1 || e.altKey) {
+            this.canvas?.classList?.add?.('orbiting');
+          }
+          return;
+        }
+        // Outside Góc 90°: right-click immediately triggers Rhythm Beat or quick retrieve
+        if (e.button === 2) {
+          e.preventDefault();
+          if (this.cb.onSecondaryAction) this.cb.onSecondaryAction();
+          else this.cb.onRetrieveRequest?.();
+          return;
+        }
+        if (e.button !== 0) return;
+      }
+
       this.pointerPos = coords;
       this.pointerInside = true;
 
@@ -104,6 +157,21 @@ export class InputManager {
 
     this.canvas.addEventListener('pointermove', (e) => {
       const coords = this._getCanvasCoords(e);
+      if (this.orbitDrag && this.orbitDrag.pointerId === e.pointerId) {
+        const dx = coords.x - this.orbitDrag.lastX;
+        const dy = coords.y - this.orbitDrag.lastY;
+        const totalDist = Math.hypot(coords.x - this.orbitDrag.startX, coords.y - this.orbitDrag.startY);
+        if (!this.orbitDrag.dragged && totalDist > 5) {
+          this.orbitDrag.dragged = true;
+          this.canvas?.classList?.add?.('orbiting');
+        }
+        this.orbitDrag.lastX = coords.x;
+        this.orbitDrag.lastY = coords.y;
+        if (this.orbitDrag.dragged) {
+          this.cb.onOrbitDrag?.(dx, dy);
+        }
+        return;
+      }
       if (this.activePointers.has(e.pointerId)) {
         this.activePointers.set(e.pointerId, { ...coords, pointerType: e.pointerType });
       }
@@ -115,6 +183,10 @@ export class InputManager {
     });
 
     const endPointer = (e) => {
+      if (this.orbitDrag && this.orbitDrag.pointerId === e.pointerId) {
+        this._endOrbitDrag(e.type === 'pointerup');
+        return;
+      }
       if (!this.activePointers.has(e.pointerId)) return;
       this.activePointers.delete(e.pointerId);
       if (this.primaryPointerId === e.pointerId) {

@@ -53,6 +53,7 @@ export class UIManager {
     this.resetConfirmArmed = false;
     this.blockReason = null;
     this.lastState = GAME_STATES.MENU;
+    this.cameraMode = 'third';
 
     this._cacheElements();
     this.inventory = new InventoryView(this.el, {
@@ -183,6 +184,7 @@ export class UIManager {
       contextHint: $('context-hint'),
       btnCoopHelp: $('btn-coop-help'),
       btnRhythm: $('btn-rhythm'),
+      btnOrbitReset: $('btn-orbit-reset'),
       btnRetrieve: $('btn-retrieve'),
       toastContainer: $('toast-container'),
 
@@ -461,6 +463,7 @@ export class UIManager {
     this.el.btnCoopAssist?.addEventListener('click', () => a.onAssistCoopFriend?.());
     this.el.btnCoopDismiss?.addEventListener('click', () => a.onDismissCoopAlert?.());
     this.el.btnCoopHelp?.addEventListener('click', () => a.onRequestCoopHelp?.());
+    this.el.btnOrbitReset?.addEventListener('click', () => a.onOrbitReset?.());
     this.el.btnSonar?.addEventListener('click', () => a.onToggleSonar?.());
     this.el.btnSonarClose?.addEventListener('click', () => a.onToggleSonar?.());
     this.el.btnStandRod?.addEventListener('click', () => a.onStandRodAction?.());
@@ -695,12 +698,14 @@ export class UIManager {
     this.el.hudLevel.textContent = save.level;
     this.el.hudXpFill.style.width = `${pct}%`;
     this.el.hudCoins.textContent = formatNum(save.coins);
+    const camMode = save.settings.cameraMode === 'first' ? 'first' : save.settings.cameraMode === 'angled' ? 'angled' : 'third';
+    this.cameraMode = camMode;
     if (this.el.cameraLabel) {
-      const mode = save.settings.cameraMode;
       this.el.cameraLabel.textContent =
-        mode === 'first' ? 'Góc 1' : mode === 'angled' ? 'Góc 90°' : 'Góc 3';
-      this.el.btnCamera?.classList.toggle('active', mode === 'first' || mode === 'angled');
+        camMode === 'first' ? 'Góc 1' : camMode === 'angled' ? 'Góc 90°' : 'Góc 3';
+      this.el.btnCamera?.classList.toggle('active', camMode === 'first' || camMode === 'angled');
     }
+    this.updateOrbitIndicator();
     if (this.el.btnHeadlamp) {
       this.el.btnHeadlamp.classList.toggle('active', save.settings.headlamp !== false);
     }
@@ -809,6 +814,19 @@ export class UIManager {
     }
   }
 
+  updateOrbitIndicator() {
+    const btn = this.el.btnOrbitReset;
+    if (!btn) return;
+    const show = this.cameraMode === 'angled' && Boolean(this.webgl3d?.isOrbited?.());
+    btn.classList.toggle('hidden', !show);
+    if (show && typeof this.webgl3d.getOrbitState === 'function') {
+      const st = this.webgl3d.getOrbitState();
+      const sign = st.yawDeg > 0 ? '+' : '';
+      const zoomTag = Math.abs(st.zoom - 1) > 0.04 ? ` · ${Math.round((1 / st.zoom) * 100)}%` : '';
+      btn.textContent = `🧭 ${sign}${st.yawDeg}°${zoomTag} · ↺ Đặt lại góc`;
+    }
+  }
+
   updateContextHint(state, isSurging = false, tension = 0, scoopInfo = null, rhythmActive = false) {
     const hint = this.el.contextHint;
     const retrieveBtn = this.el.btnRetrieve;
@@ -817,6 +835,7 @@ export class UIManager {
 
     retrieveBtn.classList.toggle('hidden', state !== GAME_STATES.WAITING);
     rhythmBtn?.classList.toggle('hidden', !(state === GAME_STATES.REELING && rhythmActive));
+    this.updateOrbitIndicator();
     hint.classList.remove('urgent');
 
     const scoopReady = state === GAME_STATES.REELING && Boolean(scoopInfo?.inRange);
@@ -832,15 +851,21 @@ export class UIManager {
       if (this.blockReason) {
         hint.textContent = this.blockReason;
         hint.classList.add('urgent');
+      } else if (this.cameraMode === 'angled') {
+        hint.textContent =
+          'Kéo chuột phải / chuột giữa (hoặc Alt+kéo): xoay góc 90° · Lăn chuột: thu phóng · Chuột trái: quăng cần · Phím 2: đặt lại góc';
       } else {
-        hint.textContent = 'Mũi tên: di chuyển · Chuột: chỉnh cần & giữ quăng · F: vung vợt · C (1/3): góc nhìn';
+        hint.textContent = 'Mũi tên: di chuyển · Chuột: chỉnh cần & giữ quăng · F: vung vợt · C (1/2/3): góc nhìn';
       }
     } else if (state === GAME_STATES.CHARGING) {
       hint.textContent = 'Thả tay để quăng phao vào điểm ngắm!';
     } else if (state === GAME_STATES.FLYING) {
       hint.textContent = 'Phao đang bay...';
     } else if (state === GAME_STATES.WAITING) {
-      hint.textContent = 'Cẩn thận cá rỉa mồi giả! Đợi phao chìm hẳn & bật dấu ! mới bấm giật · R / Chuột phải: thu cần';
+      hint.textContent =
+        this.cameraMode === 'angled'
+          ? 'Đợi phao chìm hẳn & bật dấu ! mới bấm giật · Kéo chuột phải: xoay góc 90° · Nhấp chuột phải / R: thu cần'
+          : 'Cẩn thận cá rỉa mồi giả! Đợi phao chìm hẳn & bật dấu ! mới bấm giật · R / Chuột phải: thu cần';
     } else if (state === GAME_STATES.BITE) {
       hint.textContent = '❗ CÁ CẮN THẬT! Nhấp / Chạm hoặc nhấn Space NGAY!';
       hint.classList.add('urgent');
