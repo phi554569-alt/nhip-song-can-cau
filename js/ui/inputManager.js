@@ -101,6 +101,7 @@ export class InputManager {
     );
 
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.cb.isFarmActive?.()) return;
       const coords = this._getCanvasCoords(e);
       const canOrbit = Boolean(this.cb.canOrbitCamera?.());
 
@@ -208,6 +209,7 @@ export class InputManager {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (this.cb.isFarmActive?.()) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
         if (e.code === 'Escape') {
           e.target.blur?.();
@@ -259,6 +261,8 @@ export class InputManager {
         this.cb.onToggleSquidLamp?.();
       } else if ((e.code === 'Digit9' || e.code === 'Numpad9') && !e.repeat) {
         this.cb.onCycleRadio?.();
+      } else if ((e.code === 'Digit0' || e.code === 'Numpad0') && !e.repeat) {
+        this.cb.onToggleFarm?.();
       } else if (e.code === 'KeyR' && !e.repeat) {
         this.cb.onRetrieveRequest?.();
       } else if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {

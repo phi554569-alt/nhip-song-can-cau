@@ -96,6 +96,7 @@ export function createDefaultSave() {
       lastFedAt: 0,
     },
     story: {}, // zoneId -> { stageIdx, progress, completed }
+    farm: null, // Initialized lazily by ensureFarmState() (3D VAC Farm: animals, 12 plots, buildings, automations, orders)
     session: { lowWarnedByZone: {}, introAllMapsGranted: true, gift10kGranted: true, starter100kGranted: true },
     angler: { hunger: 90, thirst: 90, energy: 95 },
     journal: {
@@ -240,6 +241,9 @@ export function loadSaveData() {
     for (const key of DYNAMIC_MAPS) {
       if (parsed[key] && typeof parsed[key] === 'object') merged[key] = { ...parsed[key] };
     }
+    if (parsed.farm && typeof parsed.farm === 'object') {
+      merged.farm = parsed.farm;
+    }
     // Sanitize tickets map (no NaN or negative values)
     const cleanTickets = {};
     for (const [zid, hrs] of Object.entries(merged.tickets || {})) {
@@ -324,6 +328,9 @@ export function importSaveCode(codeStr) {
     const merged = mergeDeep(createDefaultSave(), parsed);
     for (const key of DYNAMIC_MAPS) {
       if (parsed[key] && typeof parsed[key] === 'object') merged[key] = { ...parsed[key] };
+    }
+    if (parsed.farm && typeof parsed.farm === 'object') {
+      merged.farm = parsed.farm;
     }
     merged.unlockedZones = [...ALL_ZONE_IDS];
     writeSaveData(merged);

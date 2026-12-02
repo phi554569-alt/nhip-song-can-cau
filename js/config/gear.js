@@ -236,6 +236,10 @@ export const BAIT_ITEMS = [
     id: 'bait_energy_elixir', icon: '⚡', kind: 'consumable', craftOnly: true, name: 'Mồi Tẩm Tăng Lực Siêu Tốc (Tự pha)', cost: 780, packSize: 3, maxNibbles: 6, tag: 'Pha chế · Cắn siêu nhanh',
     description: 'Pha Nước Tăng Lực + Thanh Năng Lượng + Ổ thính tại Bếp (O). Chịu 6 lần rỉa, cắn ×1.95 nhanh nhất game!', biteSpeed: 1.95, rarityBias: 0.78, dietAffinity: aff(1.5, 1.5, 1.5, 1.5, 1.5),
   },
+  {
+    id: 'bait_vermicompost', icon: '🪱', kind: 'consumable', craftOnly: true, name: 'Mồi Trùn Quế Siêu Cấp (Nông trại VAC)', cost: 820, packSize: 5, maxNibbles: 7, tag: 'Nông trại · Cá hiếm',
+    description: 'Nuôi từ Phân Hữu Cơ & Lúa Mạch tại Xưởng Nông Trại 3D (B). Chịu 7 lần rỉa, tăng mạnh cá Hiếm & Huyền thoại!', biteSpeed: 1.72, rarityBias: 0.92, dietAffinity: aff(1.8, 2.2, 2.0, 1.3, 1.7),
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -299,6 +303,7 @@ export const NEST_ITEMS = [
   { id: 'nest_shrimp', icon: '🦐', name: 'Ổ Tôm Xay', cost: 450, packSize: 4, tag: 'Gói 4', description: 'Ổ cỡ rộng, hấp dẫn gần như mọi loài (trừ cá ăn cỏ).', radius: 0.17, duration: 90, biteBoost: 1.6, rarityBonus: 0.25, dietAffinity: aff(1.4, 1.4, 1.5, 0.5, 1.5), color: '#f0a38a' },
   { id: 'nest_premium', icon: '🧪', name: 'Ổ Thính Sinh Học Cao Cấp', cost: 1100, packSize: 3, tag: 'Gói 3', description: 'Công thức bí truyền: ổ lớn, giữ lâu, kéo cả cá hiếm đến.', radius: 0.2, duration: 120, biteBoost: 1.9, rarityBonus: 0.45, dietAffinity: aff(1.5, 1.5, 1.5, 1.5, 1.5), color: '#9be8d0' },
   { id: 'nest_homemade_mix', icon: '🍲', craftOnly: true, name: 'Ổ Thính Tổng Hợp Tự Pha', cost: 680, packSize: 3, tag: 'Pha chế · Bếp', description: 'Trộn Cơm Hộp + Bánh Mì + cá nhỏ tại Bếp (O). Quầng thính lớn giữ lâu 110s, hút mạnh mọi đàn cá!', radius: 0.19, duration: 110, biteBoost: 1.82, rarityBonus: 0.36, dietAffinity: aff(1.5, 1.7, 1.7, 1.7, 1.4), color: '#f5d08a' },
+  { id: 'nest_farm_ferment', icon: '🍯', craftOnly: true, name: 'Ổ Thính Lên Men Nông Trại (VAC)', cost: 980, packSize: 4, tag: 'Nông trại · Hút Boss', description: 'Ủ Ngô Vàng + Lúa Mạch + Mật Ong tại Nông Trại 3D (B). Quầng khổng lồ giữ 130s, kéo cá khủng & Boss!', radius: 0.22, duration: 130, biteBoost: 1.98, rarityBonus: 0.52, dietAffinity: aff(1.6, 1.8, 1.9, 1.9, 1.6), color: '#fbbf24' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -332,7 +337,17 @@ export const SHOP_TABS = [
   { id: 'food', label: 'Ăn uống', icon: '🍱', mode: 'food', items: FOOD_ITEMS },
 ];
 
-export const ITEMS_BY_ID = Object.fromEntries(SHOP_TABS.flatMap((t) => t.items.map((i) => [i.id, i])));
+export const VAC_MEAL_ITEMS = [
+  { id: 'food_farm_omelette', icon: '🍳', kind: 'food', craftOnly: true, name: 'Trứng Ốp La Cá Nướng (VAC)', cost: 160, hunger: 55, thirst: 15, energy: 35, tag: 'Bếp VAC', description: 'Chế biến tại Nông Trại 3D: hồi No, Khát & Thể lực cực tốt.' },
+  { id: 'food_farm_butterfish', icon: '🧈', kind: 'food', craftOnly: true, name: 'Cá Áp Chảo Bơ Tỏi (VAC)', cost: 340, hunger: 75, thirst: 10, energy: 55, tag: 'Bếp VAC', description: 'Món VIP từ Bơ Mật Ong + cá tươi: hồi mạnh Thể lực kéo cá khủng!' },
+  { id: 'food_farm_trufflesoup', icon: '🍲', kind: 'food', craftOnly: true, name: 'Súp Kem Nấm Truffle (VAC)', cost: 520, hunger: 65, thirst: 45, energy: 85, tag: 'Bếp VAC', description: 'Sữa Dê + Nấm Truffle Đen thượng hạng: phục hồi 85 Thể lực tức thì!' },
+  { id: 'food_farm_hotpot', icon: '🥘', kind: 'food', craftOnly: true, name: 'Lẩu Nông Trại Hoàng Gia (VAC)', cost: 680, hunger: 95, thirst: 55, energy: 100, tag: 'Bếp VAC · VIP', description: 'Phô Mai + Rau củ + Cá tươi: đầy 100% Thể lực để chiến Boss Đại Dương!' },
+];
+
+export const ITEMS_BY_ID = Object.fromEntries([
+  ...SHOP_TABS.flatMap((t) => t.items.map((i) => [i.id, i])),
+  ...VAC_MEAL_ITEMS.map((m) => [m.id, m]),
+]);
 
 export const DEFAULT_EQUIP = Object.freeze({
   rod: 'rod_bamboo',

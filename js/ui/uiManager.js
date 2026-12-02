@@ -29,6 +29,7 @@ import {
   ticketPrice,
 } from '../core/session.js?v=21';
 import { getLakeSpotConfig, getSpotModifiers } from '../core/spotLottery.js?v=21';
+import { getFarmReadySummary } from '../core/farmSystems.js?v=21';
 import { getWeatherEnergyMeta } from '../core/angler.js?v=21';
 import { renderFishPortrait } from '../render/fishRenderer.js?v=21';
 import { renderRodCardPreview } from '../render/rodRenderer.js?v=21';
@@ -240,6 +241,7 @@ export class UIManager {
       btnTrap: $('btn-trap'),
       btnSquidLamp: $('btn-squid-lamp'),
       btnRadio: $('btn-radio'),
+      btnFarm: $('btn-farm'),
       radioPanel: $('radio-panel'),
       btnRadioStop: $('btn-radio-stop'),
       btnRadioMinimize: $('btn-radio-minimize'),
@@ -588,6 +590,7 @@ export class UIManager {
     this.el.btnTrap?.addEventListener('click', () => a.onTrapAction?.());
     this.el.btnSquidLamp?.addEventListener('click', () => a.onToggleSquidLamp?.());
     this.el.btnRadio?.addEventListener('click', () => a.onCycleRadio?.());
+    this.el.btnFarm?.addEventListener('click', () => a.onToggleFarm?.());
     document.querySelectorAll('[data-season-preset]').forEach((btn) => {
       btn.addEventListener('click', () => a.onApplySeasonPreset?.(btn.dataset.seasonPreset));
     });
@@ -897,6 +900,29 @@ export class UIManager {
         }
       }
     }
+    if (this.el.btnFarm && save.farm) {
+      const fSum = getFarmReadySummary(save.farm);
+      this.el.btnFarm.classList.toggle('has-ready', fSum.totalReady > 0);
+      this.el.btnFarm.textContent = fSum.totalReady > 0 ? `🌾 Trại (${fSum.totalReady})` : '🌾 Nông Trại (0)';
+    }
+  }
+
+  setFarmModeHidden(hidden) {
+    const ids = ['hud-top', 'hud-bottom', 'hud-left-rail', 'hud-chat-box', 'hud-center-banners', 'mobile-dpad'];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      if (hidden) {
+        el.dataset.preFarmHidden = el.classList.contains('hidden') ? '1' : '0';
+        el.classList.add('hidden');
+      } else if (el.dataset.preFarmHidden !== '1') {
+        el.classList.remove('hidden');
+        delete el.dataset.preFarmHidden;
+      } else {
+        delete el.dataset.preFarmHidden;
+      }
+    }
+    if (!hidden) this.syncHudLayout();
   }
 
   /**

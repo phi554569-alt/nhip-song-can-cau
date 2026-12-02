@@ -124,9 +124,11 @@ import { UnderwaterCamRenderer } from './render/underwaterCam.js?v=21';
 import { WebGL3DEngine } from './render/webgl3d/webglEngine.js?v=21';
 import { WorldRenderer } from './render/worldRenderer.js?v=21';
 import { InputManager } from './ui/inputManager.js?v=21';
+import { FarmController } from './ui/farmController.js?v=21';
 import { PhotoModeController } from './ui/photoMode.js?v=21';
 import { UIManager } from './ui/uiManager.js?v=21';
 import { YouTubeRadioController } from './ui/youtubeRadio.js?v=21';
+import { ensureFarmState, tickFarm } from './core/farmSystems.js?v=21';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -153,6 +155,7 @@ class FishingGame {
     this._validateEquip();
     ensureMiniAquarium(this.save);
     ensureStoryProgress(this.save);
+    ensureFarmState(this.save);
     this.sound.setRadioStation(this.save.settings.radioStation || 'off');
     this.gear = this._computeGear();
 
@@ -285,7 +288,27 @@ class FishingGame {
       onTrapAction: () => this.handleTrapAction(),
       onToggleSquidLamp: () => this.toggleSquidLamp(),
       onCycleRadio: () => this.cycleRadioStation(),
+      onToggleFarm: () => this.toggleFarmMode(),
       onApplySeasonPreset: (seasonId) => this.applySeasonPreset(seasonId),
+    });
+
+    this.farmCtrl = new FarmController({
+      canvas: this.canvas,
+      webgl3d: this.webgl3d,
+      getSave: () => this.save,
+      getAtmosphere: () => this.timeWeather.getAtmosphere(this.getActiveZone()),
+      onExitFarm: () => {
+        this.ui.setFarmModeHidden(false);
+        this.sound.playClick();
+        this._persistSave();
+        this.ui.updateHUD(this.save, this.timeWeather);
+        this.ui.updateV3HUD(this.save, this.physics.boat);
+        this._pushStatusHUD();
+        this.ui.showToast(`🎣 Đã trở về ${this.getActiveZone().name}!`, 'normal', 2200);
+      },
+      onPersist: () => this._persistSave(),
+      onToast: (msg, variant, dur) => this.ui.showToast(msg, variant || 'normal', dur || 2600),
+      onPlaySound: (kind) => this.sound.playFarmSound(kind),
     });
 
     this.photoMode = new PhotoModeController(this.ui.el, {
@@ -388,6 +411,8 @@ class FishingGame {
       onTrapAction: () => this.handleTrapAction(),
       onToggleSquidLamp: () => this.toggleSquidLamp(),
       onCycleRadio: () => this.cycleRadioStation(),
+      onToggleFarm: () => this.toggleFarmMode(),
+      isFarmActive: () => Boolean(this.farmCtrl?.active),
     });
 
     this.voice = new VoiceChatManager({
@@ -1056,6 +1081,10 @@ class FishingGame {
 
   handlePauseOrEscape() {
     if (this.fsm.is(GAME_STATES.MENU)) return;
+    if (this.farmCtrl?.active) {
+      this.farmCtrl.exit();
+      return;
+    }
     if (this.photoMode?.active) {
       this.photoMode.exit();
       return;
@@ -2930,6 +2959,30 @@ class FishingGame {
     }
   }
 
+  toggleFarmMode() {
+    if (this.fsm.is(GAME_STATES.MENU)) return;
+    this.sound.unlock();
+    if (this.farmCtrl?.active) {
+      this.farmCtrl.exit();
+      return;
+    }
+    if (this.fsm.is(GAME_STATES.REELING) || this.fsm.is(GAME_STATES.BITE) || this.fsm.is(GAME_STATES.CASTING)) {
+      this.ui.showToast('🎣 Hãy thu dây hoặc kéo xong cá trước khi sang Nông Trại 3D!', 'warn', 2400);
+      return;
+    }
+    if (this.photoMode?.active) this.photoMode.exit();
+    if (this.fsm.paused) this.fsm.setPaused(false);
+    if (this.fsm.isOverlayOpen()) this.fsm.closeOverlay();
+    if (this.fsm.is(GAME_STATES.WAITING)) {
+      this.physics.resetToIdle();
+      this.fsm.transition(GAME_STATES.IDLE);
+    }
+    this.input.clearHeldInputs();
+    this.ui.setFarmModeHidden(true);
+    this.farmCtrl.enter();
+    this.ui.showToast('🌾 Chào mừng đến Nông Trại 3D VAC! Dùng WASD đi bộ, kéo chuột xoay 360° hoặc click vào thú/ô đất!', 'gold', 3800);
+  }
+
   // =========================================================================
   // Main 60 FPS Simulation & Render Loop
   // =========================================================================
@@ -2964,6 +3017,28 @@ class FishingGame {
       paused: this.fsm.paused,
     });
     this.sound.updateRadio(dt, this.fsm.paused);
+
+    // Full-Screen Standalone 3D VAC Farm World Mode!
+    if (this.farmCtrl?.active) {
+      this.webgl3d.time += dt;
+      this.farmCtrl.update(dt, atmosphere);
+      this.autoSaveAccum += dt;
+      if (this.autoSaveAccum >= 15) {
+        this.autoSaveAccum = 0;
+        this._persistSave();
+      }
+      return;
+    }
+
+    // Background passive VAC farm progression while fishing (animals grow, crops ripen, Auto-Feeder & Herd Dog work!)
+    if (simActive && !inMenu) {
+      tickFarm(this.save, dt, {
+        weather: atmosphere.weather,
+        season: atmosphere.season,
+        cosmicEvent: atmosphere.cosmicEvent,
+        animate3D: false,
+      });
+    }
 
     // Artistic 360° Photo Mode: freeze simulation cleanly while keeping 360° orbit/pitch/zoom interactive!
     if (this.photoMode?.active) {
@@ -3558,6 +3633,15 @@ class FishingGame {
   _render() {
     const zone = this.getActiveZone();
     const atmosphere = this.timeWeather.getAtmosphere(zone);
+    if (this.farmCtrl?.active) {
+      this.farmCtrl.render3DAndOverlay(
+        this.ctx,
+        this.renderer.layout?.width || window.innerWidth,
+        this.renderer.layout?.height || window.innerHeight,
+        atmosphere
+      );
+      return;
+    }
     const hs = this.physics.hookset;
     const hooksetArc = hs?.active
       ? Math.sin(clamp(hs.elapsed / Math.max(0.05, hs.duration), 0, 1) * Math.PI) * (hs.power || 1)

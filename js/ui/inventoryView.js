@@ -10,7 +10,7 @@
  *   * Also supports quick one-click "Trang bị" / "Dùng" buttons for convenience.
  */
 
-import { DEFAULT_EQUIP, ITEMS_BY_ID, SHOP_TABS, getPlayerGearStats, isOwned } from '../config/gear.js?v=21';
+import { DEFAULT_EQUIP, ITEMS_BY_ID, SHOP_TABS, VAC_MEAL_ITEMS, getPlayerGearStats, isOwned } from '../config/gear.js?v=21';
 import { ensureDurability, getRepairCost } from '../core/progression.js?v=21';
 import { drawDetailedFishingRod } from '../render/rodRenderer.js?v=21';
 
@@ -89,6 +89,19 @@ export function collectOwnedItems(save) {
         item,
         qty,
         equipped,
+      });
+    }
+  }
+  for (const meal of VAC_MEAL_ITEMS) {
+    const count = save.foodStock?.[meal.id] || 0;
+    if (count > 0) {
+      result.push({
+        catId: 'food',
+        catLabel: 'Bếp VAC',
+        icon: meal.icon || '🍳',
+        item: meal,
+        qty: count,
+        equipped: false,
       });
     }
   }

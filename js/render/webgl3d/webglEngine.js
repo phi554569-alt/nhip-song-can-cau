@@ -11,6 +11,7 @@
  */
 
 import { WATER_CONFIG } from '../../config/constants.js?v=21';
+import { buildFarmDynamicMesh, buildFarmStaticMesh, getFarmStaticSignature } from './farmScene3d.js?v=21';
 import { Mat4, MeshBuilder, VERTEX_STRIDE, hexRgb } from './math3d.js?v=21';
 import { appendAngler3D, appendBoat3D, appendCampExtras3D, appendCrabTraps3D, appendPet3D } from './models3d.js?v=21';
 import { getZoneDeckY, getZoneScene3D } from './zoneScenes3d.js?v=21';
@@ -578,6 +579,9 @@ export class WebGL3DEngine {
     this.rippleBytes = null;
     this.rippleW = 0;
     this.rippleH = 0;
+    this.farmStaticVBO = gl.createBuffer();
+    this.farmStaticSig = '';
+    this.farmStaticVerts = 0;
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -848,6 +852,34 @@ export class WebGL3DEngine {
     const ndcX = cx / cw;
     const ndcY = cy / cw;
     return { sx: ndcX * 0.5 + 0.5, sy: 0.5 - ndcY * 0.5, cw };
+  }
+
+  /** Intersects a normalized screen ray (0..1, 0..1) with horizontal plane y = groundY. */
+  raycastGround(normX, normY, groundY = 0) {
+    const inv = this.invVpMat;
+    if (!inv) return null;
+    const ndcX = normX * 2 - 1;
+    const ndcY = 1 - normY * 2;
+    const unproj = (nz) => {
+      const wx = inv[0] * ndcX + inv[4] * ndcY + inv[8] * nz + inv[12];
+      const wy = inv[1] * ndcX + inv[5] * ndcY + inv[9] * nz + inv[13];
+      const wz = inv[2] * ndcX + inv[6] * ndcY + inv[10] * nz + inv[14];
+      const ww = inv[3] * ndcX + inv[7] * ndcY + inv[11] * nz + inv[15];
+      if (Math.abs(ww) < 1e-6) return null;
+      return [wx / ww, wy / ww, wz / ww];
+    };
+    const pNear = unproj(-1);
+    const pFar = unproj(1);
+    if (!pNear || !pFar) return null;
+    const dy = pFar[1] - pNear[1];
+    if (Math.abs(dy) < 1e-5) return null;
+    const t = (groundY - pNear[1]) / dy;
+    if (t <= 0 || t > 1.2) return null;
+    return {
+      x: pNear[0] + (pFar[0] - pNear[0]) * t,
+      y: groundY,
+      z: pNear[2] + (pFar[2] - pNear[2]) * t,
+    };
   }
 
   /** Returns normalized screen coords (0..1) of the 3D Angler's right hand holding the fishing rod! */
@@ -1231,6 +1263,108 @@ export class WebGL3DEngine {
       zone,
       hasUnderwater: hasUnder,
     });
+  }
+
+  /**
+   * Renders the full-screen standalone 3D VAC Farm World (Sky Dome + cached 3D valley/buildings + live 3D animals/crops/farmer).
+   */
+  renderFarm({ farm, atmosphere, player, camera, wardrobe = {}, selectedTarget = null }) {
+    if (!this.available || !farm) return;
+    const gl = this.gl;
+    const t = this.time;
+    const skyTop = atmosphere.skyTopRgb.map((v) => v / 255);
+    const skyHor = atmosphere.skyHorizonRgb.map((v) => v / 255);
+    const dl = atmosphere.daylight;
+
+    let sunDir = [0.25, 0.58, -0.8];
+    let sunColor = [1.0, 0.96, 0.88];
+    if (atmosphere.sunVisible && dl > 0.22) {
+      const p = Math.max(0, Math.min(1, atmosphere.sunProgress));
+      sunDir = [-0.65 + p * 1.3, 0.12 + Math.sin(p * Math.PI) * 0.65, -0.82];
+      const warm = atmosphere.period === 'dawn' || atmosphere.period === 'dusk';
+      sunColor = warm ? [1.0, 0.74, 0.48] : [1.0, 0.97, 0.88];
+    } else {
+      const p = Math.max(0, Math.min(1, atmosphere.moonProgress ?? 0.5));
+      sunDir = [-0.5 + p * 1.0, 0.2 + Math.sin(p * Math.PI) * 0.45, -0.82];
+      sunColor = [0.7, 0.84, 1.0];
+    }
+
+    const aspect = this.width / Math.max(1, this.height);
+    const fovRad = (48 * Math.PI) / 180;
+    Mat4.perspective(this.projMat, fovRad, aspect, 0.35, 240);
+
+    const px = player?.x || 0;
+    const pz = player?.z || 0;
+    const yaw = camera?.yaw ?? 0;
+    const pitch = Math.max(0.24, Math.min(1.08, camera?.pitch ?? 0.56));
+    const dist = Math.max(8, Math.min(34, camera?.dist ?? 17.5));
+
+    const horiz = dist * Math.cos(pitch);
+    const camX = px + Math.sin(yaw) * horiz;
+    const camY = 1.45 + dist * Math.sin(pitch);
+    const camZ = pz + Math.cos(yaw) * horiz;
+    const tgtX = px;
+    const tgtY = 1.15;
+    const tgtZ = pz;
+
+    Mat4.lookAt(this.viewMat, [camX, camY, camZ], [tgtX, tgtY, tgtZ], [0, 1, 0]);
+    Mat4.multiply(this.vpMat, this.projMat, this.viewMat);
+    Mat4.invert(this.invVpMat, this.vpMat);
+
+    // Cache static 3D farm valley & buildings per upgrade/season signature
+    const sig = getFarmStaticSignature(farm, atmosphere.season || 'spring');
+    if (sig !== this.farmStaticSig || this.farmStaticVerts === 0) {
+      const staticData = buildFarmStaticMesh(farm, atmosphere.season || 'spring');
+      this.farmStaticVerts = staticData.length / VERTEX_STRIDE;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.farmStaticVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, staticData, gl.STATIC_DRAW);
+      this.farmStaticSig = sig;
+    }
+
+    // Build & upload dynamic 3D actors (Farmer + 7 Animal Species + 12 Crops + Herd Dog + Windmill Blades!)
+    const dynData = buildFarmDynamicMesh({
+      farm,
+      player,
+      wardrobe,
+      time: t,
+      selectedTarget,
+      rainIntensity: atmosphere.rainIntensity || 0,
+    });
+    const dynVerts = dynData.length / VERTEX_STRIDE;
+    if (dynVerts > 0 && this.actorVBO) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.actorVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, dynData, gl.DYNAMIC_DRAW);
+    }
+
+    const horizDist = Math.max(1, Math.hypot(camX - tgtX, camZ - tgtZ));
+    const horizonNdc = ((camY - tgtY) / horizDist) / Math.tan(fovRad * 0.5);
+    const common = {
+      skyTop,
+      skyHor,
+      sunDir,
+      sunColor,
+      dl,
+      starAlpha: atmosphere.starAlpha || 0,
+      cloudCover: atmosphere.cloudCover ?? 0.25,
+      rainIntensity: atmosphere.rainIntensity || 0,
+      bloodMoon: atmosphere.cosmicEvent === 'blood_moon' ? 1.0 : 0.0,
+      auroraSurge: atmosphere.cosmicEvent === 'aurora_surge' ? 1.0 : 0.0,
+      camPos: [camX, camY, camZ],
+      time: t,
+      camYaw: yaw * 0.85,
+      horizonNdc,
+      fogDensity: 0.0052,
+    };
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    this._drawSky(common, false);
+    this._drawMeshBuffer(this.farmStaticVBO, this.farmStaticVerts, this.vpMat, common, false);
+    if (dynVerts > 0 && this.actorVBO) {
+      this._drawMeshBuffer(this.actorVBO, dynVerts, this.vpMat, common, false);
+    }
   }
 
   _drawSky(c, flipped) {

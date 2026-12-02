@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1929" />
   <title>Nhịp Sóng Cần Câu — Trò Chơi Câu Cá 3D / HTML5</title>
-  <link rel="stylesheet" href="./css/style.css?v=24" />
+  <link rel="stylesheet" href="./css/style.css?v=26" />
 </head>
 <body>
   <div id="game-root" class="game-root">
@@ -305,9 +305,50 @@
           <button id="btn-trap" class="action-pill v3-pill" type="button" title="Thả / Kéo Lồng Bắt Tôm Cua cạnh cầu gỗ (phím 7)">🦀 Lồng (7)</button>
           <button id="btn-squid-lamp" class="action-pill v3-pill" type="button" title="Bật / Tắt Đèn Rọi Mực Đêm dụ mực phát sáng (phím 8)">💡 Đèn Mực (8)</button>
           <button id="btn-radio" class="action-pill v3-pill" type="button" title="Đổi kênh Radio Chill Lo-fi / Guitar / Thiên Nhiên (phím 9)">📻 Radio (9)</button>
+          <button id="btn-farm" class="action-pill v3-pill farm-entry-pill" type="button" title="Mở Bản Đồ 3D Nông Trại VAC: Gà, Vịt, Lợn, Bò, Cừu, Dê, Ong & Trồng trọt (phím 0)">🌾 Nông Trại (0)</button>
         </div>
       </div>
     </div>
+
+    <!-- Full-Screen Standalone 3D VAC Farm World HUD (phím 0) -->
+    <section id="farm-hud" class="farm-hud hidden" aria-label="Bản đồ 3D Nông Trại VAC">
+      <header class="farm-top-bar glass-panel">
+        <div class="farm-top-left">
+          <div class="farm-brand">🌾 Nông Trại 3D VAC</div>
+          <span id="farm-hud-coins" class="farm-stat-pill gold">100.000 xu</span>
+          <span id="farm-hud-meta" class="farm-stat-pill">🌸 Mùa Xuân · 3 vật nuôi · 4 ô đất</span>
+          <span id="farm-hud-ready" class="farm-stat-pill">✨ Trại đang lớn</span>
+        </div>
+        <div class="farm-top-actions">
+          <button id="btn-farm-collect-all" class="small-btn primary" type="button" title="Thu hoạch tất cả trứng, sữa, nấm & cây chín">🧺 Thu Hết</button>
+          <button id="btn-farm-feed-all" class="small-btn" type="button" title="Cho tất cả vật nuôi đang đói ăn ngay">🍽️ Cho Ăn Hết</button>
+          <button id="btn-farm-plant-all" class="small-btn" type="button" title="Gieo nhanh hạt giống đang chọn vào mọi ô đất trống">🌱 Gieo Hết</button>
+          <button id="btn-farm-toggle-drawer" class="small-btn alt" type="button" title="Ẩn / Hiện bảng Quản Lý Nông Trại">📋 Quản Lý</button>
+          <button id="btn-farm-exit" class="small-btn farm-exit-btn" type="button" title="Quay lại hồ câu cá (phím 0 hoặc Esc)">🎣 Về Hồ Câu (0)</button>
+        </div>
+      </header>
+
+      <div id="farm-quick-jumps" class="farm-quick-jumps glass-panel" aria-label="Di chuyển nhanh các khu vực 3D">
+        <button type="button" data-farm-jump="center">🏡 Sân Giữa</button>
+        <button type="button" data-farm-jump="coop">🐔 Chuồng Gà</button>
+        <button type="button" data-farm-jump="pond">🦆 Ao Vịt</button>
+        <button type="button" data-farm-jump="pigsty">🐷 Chuồng Lợn</button>
+        <button type="button" data-farm-jump="pasture">🐄 Đồng Cỏ</button>
+        <button type="button" data-farm-jump="garden">🌱 Vườn Cây</button>
+        <button type="button" data-farm-jump="apiary">🐝 Vườn Ong</button>
+      </div>
+
+      <div id="farm-context-card" class="farm-context-card glass-panel hidden"></div>
+
+      <aside id="farm-drawer" class="farm-drawer glass-panel">
+        <div id="farm-drawer-tabs" class="farm-drawer-tabs"></div>
+        <div id="farm-drawer-body" class="farm-drawer-body"></div>
+      </aside>
+
+      <div class="farm-bottom-hint">
+        WASD / Mũi tên: Đi bộ 3D · Click vật nuôi / ô đất: Tương tác nhanh · Kéo chuột: Xoay 360° · Lăn chuột: Zoom · Phím E: Tương tác gần nhất
+      </div>
+    </section>
 
     <!-- Non-blocking Toast Feed -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>

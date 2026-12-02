@@ -1293,4 +1293,68 @@ export class SoundEngine {
       osc.stop(now + 2.5);
     }
   }
+
+  /**
+   * Cozy procedural Web Audio sound cues for the 3D VAC Farm World
+   * (harvest pop, happy animal pet chirp, watering splash, building hammer chord, coin chime).
+   */
+  playFarmSound(kind = 'click') {
+    if (kind === 'click') {
+      this.playClick();
+      return;
+    }
+    if (kind === 'coin') {
+      this.playCoin();
+      return;
+    }
+    if (!this.unlock()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    if (kind === 'harvest') {
+      [523.25, 659.25, 783.99].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + i * 0.055);
+        g.gain.setValueAtTime(0.001, now + i * 0.055);
+        g.gain.linearRampToValueAtTime(0.11, now + i * 0.055 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.22);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(now + i * 0.055);
+        osc.stop(now + i * 0.055 + 0.24);
+      });
+    } else if (kind === 'pet') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.19);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (kind === 'water') {
+      this.playSplash(0.32);
+    } else if (kind === 'build') {
+      [261.63, 329.63, 392.0, 523.25].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + i * 0.07);
+        g.gain.setValueAtTime(0.001, now + i * 0.07);
+        g.gain.linearRampToValueAtTime(0.13, now + i * 0.07 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.35);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 0.38);
+      });
+    }
+  }
 }
