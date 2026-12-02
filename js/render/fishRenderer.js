@@ -1,7 +1,7 @@
 /**
  * Lifelike Procedural 2D Canvas Fish Renderer:
  * 1. Underwater undulating fish shadows (drawn into the half-res underwater buffer so waves refract them).
- * 2. Natural-history quality illustrations across 16 distinct biological archetypes for all 62 species
+ * 2. Natural-history quality illustrations across 23 distinct biological archetypes for all 110 species
  *    + 8 Named Lake Bosses (translucent rayed fins, anatomical body contours, 5-stop countershading,
  *    overlapping scales/scutes, lateral line, operculum or 5 shark gill slits, jaws/teeth/barbels,
  *    and multi-ring glassy eyes). Shared by Catch Modal, Fish-dex Journal, Breaching Leap, & Aquarium!
@@ -51,23 +51,41 @@ export function resolveFishAnatomy(fish) {
   const sil = fish?.silhouette || 'carp';
   const pat = fish?.colors?.pattern || 'scales';
 
-  if (id === 'bull_shark' || id === 'greenland_shark') {
+  if (sil === 'puffer') {
+    return { archetype: 'puffer', lenRatio: 1.28, heightRatio: 0.96, tailStyle: 'rounded', gillSlits: 0, hasTeeth: false, barbels: null, scaleStyle: 'none', eyeTint: '#fde047', spinyDorsal: false, adipose: false, finlets: false };
+  }
+  if (sil === 'seahorse') {
+    return { archetype: 'seahorse', lenRatio: 1.15, heightRatio: 1.18, tailStyle: 'curled', gillSlits: 0, hasTeeth: false, barbels: null, scaleStyle: 'scutes', eyeTint: '#fbbf24', spinyDorsal: false, adipose: false, finlets: false };
+  }
+  if (sil === 'sunfish') {
+    return { archetype: 'sunfish', lenRatio: 1.24, heightRatio: 1.16, tailStyle: 'clavus', gillSlits: 0, hasTeeth: false, barbels: null, scaleStyle: 'none', eyeTint: '#cbd5e1', spinyDorsal: false, adipose: false, finlets: false };
+  }
+  if (sil === 'lionfish') {
+    return { archetype: 'lionfish', lenRatio: 1.56, heightRatio: 0.88, tailStyle: 'fan', gillSlits: 0, hasTeeth: false, barbels: null, scaleStyle: 'fine', eyeTint: '#fca5a5', spinyDorsal: true, adipose: false, finlets: false };
+  }
+  if (sil === 'hammerhead') {
+    return { archetype: 'hammerhead', lenRatio: 1.94, heightRatio: 0.52, tailStyle: 'heterocercal', gillSlits: 5, hasTeeth: true, barbels: null, scaleStyle: 'none', eyeTint: '#cbd5e1', spinyDorsal: false, adipose: false, finlets: false };
+  }
+  if (sil === 'flatfish') {
+    return { archetype: 'flatfish', lenRatio: 1.62, heightRatio: 0.86, tailStyle: 'square', gillSlits: 0, hasTeeth: false, barbels: null, scaleStyle: 'fine', eyeTint: '#d6c69c', spinyDorsal: false, adipose: false, finlets: false };
+  }
+  if (id === 'bull_shark' || id === 'greenland_shark' || id === 'whale_shark') {
     return {
       archetype: 'shark',
-      lenRatio: 1.88,
-      heightRatio: id === 'greenland_shark' ? 0.56 : 0.52,
+      lenRatio: id === 'whale_shark' ? 1.96 : 1.88,
+      heightRatio: id === 'greenland_shark' || id === 'whale_shark' ? 0.56 : 0.52,
       tailStyle: 'heterocercal',
       gillSlits: 5,
-      hasTeeth: true,
+      hasTeeth: id !== 'whale_shark',
       barbels: null,
       scaleStyle: 'none',
-      eyeTint: id === 'greenland_shark' ? '#a6c4c9' : '#2b2f36',
+      eyeTint: id === 'greenland_shark' ? '#a6c4c9' : id === 'whale_shark' ? '#93c5fd' : '#2b2f36',
       spinyDorsal: false,
       adipose: false,
       finlets: false,
     };
   }
-  if (id === 'boss_mangrove_swamp') {
+  if (id === 'boss_mangrove_swamp' || id === 'alligator_gar_pond') {
     return {
       archetype: 'gar',
       lenRatio: 2.02,
@@ -77,7 +95,7 @@ export function resolveFishAnatomy(fish) {
       hasTeeth: true,
       barbels: null,
       scaleStyle: 'diamond',
-      eyeTint: '#f5d04c',
+      eyeTint: id === 'alligator_gar_pond' ? '#7dd3fc' : '#f5d04c',
       spinyDorsal: false,
       adipose: false,
       finlets: false,
@@ -99,7 +117,7 @@ export function resolveFishAnatomy(fish) {
       finlets: false,
     };
   }
-  if (id === 'barracuda') {
+  if (id === 'barracuda' || id === 'wahoo') {
     return {
       archetype: 'barracuda',
       lenRatio: 2.0,
@@ -112,7 +130,7 @@ export function resolveFishAnatomy(fish) {
       eyeTint: '#e2e8f0',
       spinyDorsal: false,
       adipose: false,
-      finlets: false,
+      finlets: id === 'wahoo',
     };
   }
   if (id === 'snakehead') {
@@ -131,15 +149,15 @@ export function resolveFishAnatomy(fish) {
       finlets: false,
     };
   }
-  if (id === 'emperor_arowana') {
+  if (id === 'emperor_arowana' || id === 'lotus_arapaima') {
     return {
       archetype: 'arowana',
-      lenRatio: 1.92,
-      heightRatio: 0.52,
+      lenRatio: id === 'lotus_arapaima' ? 2.0 : 1.92,
+      heightRatio: id === 'lotus_arapaima' ? 0.48 : 0.52,
       tailStyle: 'rounded',
       gillSlits: 0,
       hasTeeth: false,
-      barbels: 'arowana',
+      barbels: id === 'emperor_arowana' ? 'arowana' : null,
       scaleStyle: 'large',
       eyeTint: '#facc15',
       spinyDorsal: false,
@@ -341,12 +359,12 @@ export function resolveFishAnatomy(fish) {
       finlets: false,
     };
   }
-  if (id === 'burbot') {
+  if (id === 'burbot' || id === 'polar_cod') {
     return {
       archetype: 'burbot',
-      lenRatio: 1.88,
-      heightRatio: 0.46,
-      tailStyle: 'rounded',
+      lenRatio: id === 'polar_cod' ? 1.76 : 1.88,
+      heightRatio: id === 'polar_cod' ? 0.5 : 0.46,
+      tailStyle: id === 'polar_cod' ? 'forked' : 'rounded',
       gillSlits: 0,
       hasTeeth: false,
       barbels: 'chin',
@@ -360,9 +378,9 @@ export function resolveFishAnatomy(fish) {
   if (sil === 'catfish' || id === 'boss_river_bend') {
     return {
       archetype: 'catfish',
-      isForkedCat: id === 'pangasius' || id === 'redtail_catfish' || id === 'boss_river_bend',
+      isForkedCat: id === 'pangasius' || id === 'redtail_catfish' || id === 'mekong_catfish' || id === 'mekong_giant_catfish' || id === 'boss_river_bend',
       lenRatio: 1.78,
-      heightRatio: id === 'pangasius' ? 0.54 : 0.56,
+      heightRatio: id === 'pangasius' || id === 'mekong_catfish' ? 0.54 : 0.56,
       tailStyle: id === 'night_catfish' ? 'rounded' : 'forked',
       gillSlits: 0,
       hasTeeth: false,
@@ -390,6 +408,22 @@ export function resolveFishAnatomy(fish) {
       finlets: false,
     };
   }
+  if (sil === 'disc') {
+    return {
+      archetype: 'disc',
+      lenRatio: 1.36,
+      heightRatio: 0.94,
+      tailStyle: id === 'blue_tang' || id === 'red_pacu' ? 'forked' : 'rounded',
+      gillSlits: 0,
+      hasTeeth: false,
+      barbels: null,
+      scaleStyle: 'fine',
+      eyeTint: '#fde047',
+      spinyDorsal: true,
+      adipose: false,
+      finlets: false,
+    };
+  }
   if (sil === 'perch') {
     const isSnapper = id === 'red_snapper' || id === 'mangrove_jack';
     const isBarra = id === 'barramundi' || id === 'sea_bass';
@@ -412,10 +446,10 @@ export function resolveFishAnatomy(fish) {
   }
   if (sil === 'carp') {
     const isBighead = id === 'bighead_carp';
-    const isSleekCarp = id === 'grass_carp' || id === 'black_carp' || id === 'boss_stocked_pond';
+    const isSleekCarp = id === 'grass_carp' || id === 'black_carp' || id === 'silver_carp' || id === 'boss_stocked_pond';
     const isKoi = pat === 'koi' || id === 'boss_calm_lake';
     const hasCarpBarbels =
-      isKoi || id === 'golden_carp' || id === 'black_carp' || id === 'anh_vu' || id === 'boss_stocked_pond';
+      isKoi || id === 'golden_carp' || id === 'black_carp' || id === 'anh_vu' || id === 'giant_barb' || id === 'stream_mahseer' || id === 'boss_stocked_pond';
     return {
       archetype: isBighead ? 'bighead' : 'carp',
       isKoi,
@@ -497,12 +531,36 @@ function drawShadowShape(ctx, silhouette, len, wag, alpha, tint = 'rgb(4, 18, 28
     return;
   }
 
+  if (silhouette === 'puffer' || silhouette === 'sunfish') {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, len * 0.48, len * (silhouette === 'sunfish' ? 0.46 : 0.38), 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (silhouette === 'sunfish') {
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.1, -len * 0.34);
+      ctx.lineTo(-len * 0.24, -len * 0.85);
+      ctx.lineTo(-len * 0.36, -len * 0.34);
+      ctx.moveTo(-len * 0.1, len * 0.34);
+      ctx.lineTo(-len * 0.24, len * 0.85);
+      ctx.lineTo(-len * 0.36, len * 0.34);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (silhouette === 'hammerhead') {
+    ctx.beginPath();
+    ctx.roundRect(len * 0.36, -len * 0.46, len * 0.16, len * 0.92, len * 0.06);
+    ctx.fill();
+  }
+
   const widthFactor =
-    silhouette === 'slender' || silhouette === 'billfish'
+    silhouette === 'slender' || silhouette === 'billfish' || silhouette === 'seahorse'
       ? 0.19
-      : silhouette === 'carp' || silhouette === 'perch' || silhouette === 'angler'
-      ? 0.32
-      : silhouette === 'tuna' || silhouette === 'mahi'
+      : silhouette === 'carp' || silhouette === 'perch' || silhouette === 'angler' || silhouette === 'disc' || silhouette === 'flatfish' || silhouette === 'lionfish'
+      ? 0.34
+      : silhouette === 'tuna' || silhouette === 'mahi' || silhouette === 'hammerhead'
       ? 0.28
       : 0.24;
 
@@ -666,6 +724,437 @@ function _drawSquid(ctx, s, c, animatePhase = 0) {
   ctx.restore();
 }
 
+// ============================================================================
+// 6 SPECIALIZED LIFELIKE NATURAL-HISTORY ARCHETYPES (v3.1)
+// ============================================================================
+function _drawGlassyEyeSimple(ctx, ex, ey, r, irisCol = '#fde047') {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 18, 28, 0.55)';
+  ctx.beginPath();
+  ctx.arc(ex, ey, r * 1.15, 0, Math.PI * 2);
+  ctx.fill();
+  const ig = ctx.createRadialGradient(ex - r * 0.2, ey - r * 0.25, r * 0.1, ex, ey, r);
+  ig.addColorStop(0, shadeHex(irisCol, 0.35));
+  ig.addColorStop(0.7, irisCol);
+  ig.addColorStop(1, shadeHex(irisCol, -0.45));
+  ctx.fillStyle = ig;
+  ctx.beginPath();
+  ctx.arc(ex, ey, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#070b14';
+  ctx.beginPath();
+  ctx.arc(ex + r * 0.08, ey, r * 0.54, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(ex - r * 0.28, ey - r * 0.3, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function _drawPuffer(ctx, s, c, fish, phase = 0) {
+  const wag = Math.sin(phase * 1.6) * s * 0.08;
+  ctx.save();
+
+  // Fluttering translucent tail fan & small dorsal/anal fins
+  ctx.fillStyle = hexToRgba(c.fin, 0.78);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.52, 0);
+  ctx.quadraticCurveTo(-s * 0.84, -s * 0.32 + wag, -s * 0.96, -s * 0.18 + wag);
+  ctx.quadraticCurveTo(-s * 0.88, wag * 0.5, -s * 0.96, s * 0.22 + wag);
+  ctx.quadraticCurveTo(-s * 0.82, s * 0.32 + wag, -s * 0.52, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(-s * 0.28, -s * 0.58, s * 0.18, s * 0.14, -0.4, 0, Math.PI * 2);
+  ctx.ellipse(-s * 0.26, s * 0.56, s * 0.15, s * 0.11, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny exterior defensive spines around inflated globe!
+  ctx.strokeStyle = shadeHex(c.secondary, -0.2);
+  ctx.lineWidth = Math.max(1, s * 0.045);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const rx = Math.cos(a) * s * 0.68;
+    const ry = Math.sin(a) * s * 0.56;
+    ctx.beginPath();
+    ctx.moveTo(rx * 0.94, ry * 0.94);
+    ctx.lineTo(rx * 1.11, ry * 1.11);
+    ctx.stroke();
+  }
+
+  // Round countershaded puffer globe
+  const bodyG = ctx.createLinearGradient(0, -s * 0.62, 0, s * 0.6);
+  bodyG.addColorStop(0, c.secondary);
+  bodyG.addColorStop(0.38, c.primary);
+  bodyG.addColorStop(0.68, c.belly);
+  bodyG.addColorStop(1, shadeHex(c.belly, -0.08));
+  ctx.fillStyle = bodyG;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, s * 0.68, s * 0.56, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = shadeHex(c.secondary, -0.35);
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.stroke();
+
+  // Spotted dorsal markings
+  ctx.fillStyle = hexToRgba(c.accent, 0.72);
+  const spots = [[-0.3, -0.28, 0.08], [-0.08, -0.34, 0.09], [0.14, -0.28, 0.075], [-0.2, -0.1, 0.07], [0.02, -0.14, 0.085], [0.24, -0.12, 0.06], [-0.36, -0.06, 0.065]];
+  for (const [sx, sy, sr] of spots) {
+    ctx.beginPath();
+    ctx.ellipse(s * sx, s * sy, s * sr, s * sr * 0.76, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fluttering side pectoral fan
+  ctx.fillStyle = hexToRgba(c.fin, 0.75);
+  ctx.beginPath();
+  ctx.ellipse(s * 0.04, s * 0.14, s * 0.2, s * 0.14, 0.35 + Math.sin(phase * 3) * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cute pouting beak mouth & big glossy eyes!
+  ctx.strokeStyle = shadeHex(c.secondary, -0.45);
+  ctx.lineWidth = Math.max(1.2, s * 0.04);
+  ctx.beginPath();
+  ctx.arc(s * 0.64, s * 0.06, s * 0.09, Math.PI * 0.7, Math.PI * 1.35);
+  ctx.stroke();
+
+  _drawGlassyEyeSimple(ctx, s * 0.34, -s * 0.16, s * 0.15, '#fef08a');
+  ctx.restore();
+}
+
+function _drawSeahorse(ctx, s, c, fish, phase = 0) {
+  const sway = Math.sin(phase * 1.4) * s * 0.06;
+  const isLeafy = fish?.id === 'leafy_seadragon';
+  ctx.save();
+
+  // Fluttering translucent dorsal fin on back
+  ctx.fillStyle = hexToRgba(c.fin, 0.78);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.24, -s * 0.12);
+  ctx.quadraticCurveTo(-s * 0.54 + sway, -s * 0.04, -s * 0.46 + sway, s * 0.18);
+  ctx.lineTo(-s * 0.18, s * 0.16);
+  ctx.closePath();
+  ctx.fill();
+
+  // Leafy kelp-like appendages for Leafy Seadragon!
+  if (isLeafy) {
+    ctx.fillStyle = hexToRgba(c.fin, 0.88);
+    for (const [lx, ly, ang, len] of [[-0.22, -0.45, -2.2, 0.42], [-0.34, -0.1, -2.7, 0.46], [-0.28, 0.24, 2.5, 0.42], [0.22, -0.25, -0.7, 0.34], [0.16, 0.3, 0.9, 0.38]]) {
+      ctx.save();
+      ctx.translate(s * lx, s * ly);
+      ctx.rotate(ang + Math.sin(phase * 1.8 + lx * 5) * 0.16);
+      ctx.beginPath();
+      ctx.ellipse(s * len * 0.5, 0, s * len * 0.5, s * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Graceful upright S-curve seahorse body & curled prehensile tail
+  const g = ctx.createLinearGradient(-s * 0.3, -s * 0.75, s * 0.4, s * 0.75);
+  g.addColorStop(0, c.primary);
+  g.addColorStop(0.55, c.belly);
+  g.addColorStop(1, c.secondary);
+  ctx.fillStyle = g;
+  ctx.strokeStyle = shadeHex(c.secondary, -0.3);
+  ctx.lineWidth = Math.max(1.2, s * 0.032);
+
+  ctx.beginPath();
+  // Coronet crown -> snout -> chest -> belly -> curled tail -> back
+  ctx.moveTo(s * 0.02, -s * 0.78);
+  ctx.lineTo(s * 0.12, -s * 0.66);
+  ctx.quadraticCurveTo(s * 0.22, -s * 0.56, s * 0.54, -s * 0.5); // Tubular snout top
+  ctx.lineTo(s * 0.54, -s * 0.4); // Snout tip
+  ctx.quadraticCurveTo(s * 0.24, -s * 0.4, s * 0.16, -s * 0.3);
+  ctx.quadraticCurveTo(s * 0.36, -s * 0.02, s * 0.12, s * 0.3); // Rounded belly
+  ctx.quadraticCurveTo(-s * 0.02, s * 0.52, s * 0.16, s * 0.68);
+  ctx.quadraticCurveTo(s * 0.32, s * 0.76, s * 0.26, s * 0.58); // Curled tail tip!
+  ctx.quadraticCurveTo(s * 0.14, s * 0.64, s * 0.08, s * 0.55);
+  ctx.quadraticCurveTo(-s * 0.14, s * 0.42, -s * 0.24, s * 0.04); // Arched back
+  ctx.quadraticCurveTo(-s * 0.3, -s * 0.36, -s * 0.08, -s * 0.72);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Bony armor rings across belly/torso
+  ctx.strokeStyle = hexToRgba(c.accent, 0.55);
+  ctx.lineWidth = Math.max(1, s * 0.026);
+  for (let i = -3; i <= 4; i++) {
+    const ry = i * s * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.2, ry);
+    ctx.quadraticCurveTo(0, ry + s * 0.04, s * 0.18, ry);
+    ctx.stroke();
+  }
+
+  _drawGlassyEyeSimple(ctx, s * 0.1, -s * 0.53, s * 0.1, '#fef08a');
+  ctx.restore();
+}
+
+function _drawSunfish(ctx, s, c, fish, phase = 0) {
+  const finSway = Math.sin(phase * 1.1) * s * 0.07;
+  ctx.save();
+
+  // Towering dorsal & anal paddle fins (Mola mola signature!)
+  const finG = ctx.createLinearGradient(0, -s * 1.05, 0, s * 1.05);
+  finG.addColorStop(0, shadeHex(c.secondary, -0.15));
+  finG.addColorStop(0.5, c.fin);
+  finG.addColorStop(1, shadeHex(c.secondary, -0.15));
+  ctx.fillStyle = finG;
+  ctx.strokeStyle = shadeHex(c.secondary, -0.35);
+  ctx.lineWidth = Math.max(1, s * 0.028);
+
+  // Tall dorsal fin
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.04, -s * 0.44);
+  ctx.quadraticCurveTo(-s * 0.16 + finSway, -s * 1.08, -s * 0.36 + finSway, -s * 1.04);
+  ctx.quadraticCurveTo(-s * 0.44, -s * 0.7, -s * 0.34, -s * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tall anal fin
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.04, s * 0.44);
+  ctx.quadraticCurveTo(-s * 0.16 - finSway, s * 1.08, -s * 0.36 - finSway, s * 1.04);
+  ctx.quadraticCurveTo(-s * 0.44, s * 0.7, -s * 0.34, s * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Broad compressed disc body + scalloped clavus rudder rear edge
+  const bg = ctx.createLinearGradient(0, -s * 0.56, 0, s * 0.56);
+  bg.addColorStop(0, c.secondary);
+  bg.addColorStop(0.45, c.primary);
+  bg.addColorStop(1, c.belly);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.64, -s * 0.06);
+  ctx.quadraticCurveTo(s * 0.48, -s * 0.58, -s * 0.22, -s * 0.52);
+  ctx.quadraticCurveTo(-s * 0.62, -s * 0.34, -s * 0.56, -s * 0.14);
+  ctx.quadraticCurveTo(-s * 0.64, 0, -s * 0.56, s * 0.14);
+  ctx.quadraticCurveTo(-s * 0.62, s * 0.34, -s * 0.22, s * 0.52);
+  ctx.quadraticCurveTo(s * 0.48, s * 0.58, s * 0.64, s * 0.06);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Mottled silvery sheen patches
+  ctx.fillStyle = hexToRgba(c.accent, 0.34);
+  for (const [px, py, pr] of [[-0.2, -0.18, 0.14], [0.06, -0.22, 0.12], [-0.14, 0.14, 0.16], [0.16, 0.18, 0.13]]) {
+    ctx.beginPath();
+    ctx.ellipse(s * px, s * py, s * pr, s * pr * 0.65, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Rounded little pectoral flipper
+  ctx.fillStyle = hexToRgba(c.fin, 0.85);
+  ctx.beginPath();
+  ctx.ellipse(s * 0.1, s * 0.06, s * 0.12, s * 0.18, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  _drawGlassyEyeSimple(ctx, s * 0.36, -s * 0.14, s * 0.11, '#e2e8f0');
+  ctx.restore();
+}
+
+function _drawLionfish(ctx, s, c, fish, phase = 0) {
+  const wave = Math.sin(phase * 1.5) * s * 0.09;
+  const isBetta = fish?.id === 'betta_wild';
+  ctx.save();
+
+  // Flowing translucent fan caudal tail
+  ctx.fillStyle = hexToRgba(c.fin, 0.82);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.46, 0);
+  ctx.quadraticCurveTo(-s * 0.88, -s * 0.56 + wave, -s * 1.06, -s * 0.26 + wave);
+  ctx.quadraticCurveTo(-s * 1.14, wave * 0.6, -s * 1.06, s * 0.32 + wave);
+  ctx.quadraticCurveTo(-s * 0.86, s * 0.58 + wave, -s * 0.46, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dramatic sweeping dorsal feather spines (Red Lionfish / Betta veil!)
+  const spineCount = isBetta ? 7 : 10;
+  for (let i = 0; i < spineCount; i++) {
+    const f = i / Math.max(1, spineCount - 1);
+    const bx = s * (0.36 - f * 0.82);
+    const by = -s * 0.26;
+    const tipX = bx - s * (0.28 + Math.sin(f * Math.PI) * 0.24) + wave * 0.5;
+    const tipY = -s * (0.64 + Math.sin(f * Math.PI) * 0.36);
+    ctx.strokeStyle = i % 2 === 0 ? c.fin : c.accent;
+    ctx.lineWidth = Math.max(1.8, s * (isBetta ? 0.12 : 0.06));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx - s * 0.1, tipY * 0.72, tipX, tipY);
+    ctx.stroke();
+  }
+
+  // Sweeping anal/pectoral veil fan
+  for (let i = 0; i < 6; i++) {
+    const f = i / 5;
+    const bx = s * (0.24 - f * 0.58);
+    ctx.strokeStyle = i % 2 === 0 ? hexToRgba(c.fin, 0.88) : hexToRgba(c.accent, 0.85);
+    ctx.lineWidth = Math.max(1.8, s * (isBetta ? 0.13 : 0.065));
+    ctx.beginPath();
+    ctx.moveTo(bx, s * 0.22);
+    ctx.quadraticCurveTo(bx - s * 0.12, s * 0.66, bx - s * 0.36 + wave * 0.4, s * 0.82);
+    ctx.stroke();
+  }
+
+  // Sleek tapered body with vivid vertical zebra bands
+  const bg = ctx.createLinearGradient(0, -s * 0.34, 0, s * 0.34);
+  bg.addColorStop(0, c.secondary);
+  bg.addColorStop(0.5, c.primary);
+  bg.addColorStop(1, c.belly);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.72, 0);
+  ctx.quadraticCurveTo(s * 0.3, -s * 0.38, -s * 0.52, -s * 0.12);
+  ctx.lineTo(-s * 0.52, s * 0.12);
+  ctx.quadraticCurveTo(s * 0.3, s * 0.38, s * 0.72, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = hexToRgba(c.accent, 0.72);
+  for (let i = 0; i < 7; i++) {
+    const sx = s * (0.5 - i * 0.16);
+    ctx.fillRect(sx, -s * 0.45, s * 0.055, s * 0.9);
+  }
+  ctx.restore();
+
+  _drawGlassyEyeSimple(ctx, s * 0.42, -s * 0.08, s * 0.11, isBetta ? '#38bdf8' : '#fca5a5');
+  ctx.restore();
+}
+
+function _drawHammerhead(ctx, s, c, fish, phase = 0) {
+  const wag = Math.sin(phase * 1.4) * s * 0.12;
+  ctx.save();
+
+  // Tall sickle dorsal fin + sweeping heterocercal shark tail
+  ctx.fillStyle = c.secondary;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.16, -s * 0.24);
+  ctx.quadraticCurveTo(-s * 0.04, -s * 0.88, -s * 0.24, -s * 0.84);
+  ctx.quadraticCurveTo(-s * 0.16, -s * 0.46, -s * 0.24, -s * 0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Heterocercal shark tail (long upper lobe)
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.68, wag * 0.4);
+  ctx.quadraticCurveTo(-s * 0.98, -s * 0.64 + wag, -s * 1.18, -s * 0.58 + wag);
+  ctx.quadraticCurveTo(-s * 0.98, -s * 0.16 + wag * 0.6, -s * 0.88, wag * 0.4);
+  ctx.quadraticCurveTo(-s * 1.0, s * 0.26 + wag * 0.8, -s * 1.04, s * 0.34 + wag);
+  ctx.quadraticCurveTo(-s * 0.86, s * 0.24 + wag * 0.5, -s * 0.68, wag * 0.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Swept pectoral shark wing
+  ctx.fillStyle = shadeHex(c.primary, -0.1);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.26, s * 0.18);
+  ctx.quadraticCurveTo(s * 0.02, s * 0.66, -s * 0.22, s * 0.58);
+  ctx.quadraticCurveTo(-s * 0.06, s * 0.3, s * 0.04, s * 0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sleek shark body
+  const bg = ctx.createLinearGradient(0, -s * 0.32, 0, s * 0.3);
+  bg.addColorStop(0, c.secondary);
+  bg.addColorStop(0.55, c.primary);
+  bg.addColorStop(0.75, c.belly);
+  bg.addColorStop(1, '#ffffff');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.72, -s * 0.04);
+  ctx.quadraticCurveTo(s * 0.22, -s * 0.34, -s * 0.72, -s * 0.08 + wag * 0.3);
+  ctx.lineTo(-s * 0.72, s * 0.08 + wag * 0.3);
+  ctx.quadraticCurveTo(s * 0.22, s * 0.32, s * 0.72, s * 0.06);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5 Shark gill slits!
+  ctx.strokeStyle = shadeHex(c.secondary, -0.4);
+  ctx.lineWidth = Math.max(1, s * 0.024);
+  for (let i = 0; i < 5; i++) {
+    const gx = s * (0.36 - i * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(gx, -s * 0.08);
+    ctx.lineTo(gx - s * 0.02, s * 0.1);
+    ctx.stroke();
+  }
+
+  // Iconic Hammerhead Cephalofoil T-bar (angled slightly in 3/4 view so BOTH hammer lobes show clearly!)
+  ctx.fillStyle = c.primary;
+  ctx.strokeStyle = shadeHex(c.secondary, -0.35);
+  ctx.lineWidth = Math.max(1.2, s * 0.03);
+  ctx.beginPath();
+  ctx.roundRect(s * 0.58, -s * 0.44, s * 0.26, s * 0.88, s * 0.11);
+  ctx.fill();
+  ctx.stroke();
+
+  // Eyes perched at the outer tips of the hammer!
+  _drawGlassyEyeSimple(ctx, s * 0.72, -s * 0.36, s * 0.085, '#e2e8f0');
+  _drawGlassyEyeSimple(ctx, s * 0.72, s * 0.36, s * 0.085, '#e2e8f0');
+  ctx.restore();
+}
+
+function _drawFlatfish(ctx, s, c, fish, phase = 0) {
+  const wag = Math.sin(phase * 1.3) * s * 0.08;
+  ctx.save();
+
+  // Continuous frilled dorsal & anal fin skirt around diamond halibut silhouette
+  ctx.fillStyle = hexToRgba(c.fin, 0.82);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.66, 0);
+  ctx.quadraticCurveTo(s * 0.14, -s * 0.74, -s * 0.58, -s * 0.22);
+  ctx.lineTo(-s * 0.62, s * 0.22);
+  ctx.quadraticCurveTo(s * 0.14, s * 0.74, s * 0.66, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Broad square-edged halibut tail
+  ctx.fillStyle = c.secondary;
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.54, 0);
+  ctx.lineTo(-s * 0.94, -s * 0.32 + wag);
+  ctx.quadraticCurveTo(-s * 0.86, wag * 0.5, -s * 0.94, s * 0.32 + wag);
+  ctx.closePath();
+  ctx.fill();
+
+  // Broad diamond body with seabed camouflage mottling
+  const bg = ctx.createRadialGradient(s * 0.1, -s * 0.1, s * 0.1, 0, 0, s * 0.78);
+  bg.addColorStop(0, c.primary);
+  bg.addColorStop(0.75, c.secondary);
+  bg.addColorStop(1, shadeHex(c.secondary, -0.22));
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.76, 0);
+  ctx.quadraticCurveTo(s * 0.16, -s * 0.58, -s * 0.58, -s * 0.14);
+  ctx.lineTo(-s * 0.58, s * 0.14);
+  ctx.quadraticCurveTo(s * 0.16, s * 0.58, s * 0.76, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Seabed camouflage speckles
+  ctx.fillStyle = hexToRgba(c.accent, 0.45);
+  for (const [mx, my, mr] of [[-0.24, -0.18, 0.09], [0.04, -0.26, 0.11], [0.18, 0.12, 0.1], [-0.14, 0.2, 0.08], [-0.34, 0.02, 0.07], [0.3, -0.06, 0.07]]) {
+    ctx.beginPath();
+    ctx.ellipse(s * mx, s * my, s * mr, s * mr * 0.65, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Paired asymmetric dorsal eyes (hallmark of real flatfish / halibut!)
+  _drawGlassyEyeSimple(ctx, s * 0.48, -s * 0.13, s * 0.085, '#fde68a');
+  _drawGlassyEyeSimple(ctx, s * 0.44, s * 0.04, s * 0.08, '#fde68a');
+  ctx.restore();
+}
+
 /**
  * Draws the detailed lifelike artwork of a fish centered at (0, 0) on any 2D context.
  * Shared by Catch Card, Journal, Breaching Fish Leap, Underwater Cam, and Personal Aquarium!
@@ -701,6 +1190,18 @@ export function drawFishArtwork(ctx, fish, size, phaseOrOpts = 0) {
     _drawTreasureBottle(ctx, size, c);
   } else if (fish.silhouette === 'squid') {
     _drawSquid(ctx, size, c, animatePhase);
+  } else if (fish.silhouette === 'puffer') {
+    _drawPuffer(ctx, size, c, drawFishObj, animatePhase);
+  } else if (fish.silhouette === 'seahorse') {
+    _drawSeahorse(ctx, size, c, drawFishObj, animatePhase);
+  } else if (fish.silhouette === 'sunfish') {
+    _drawSunfish(ctx, size, c, drawFishObj, animatePhase);
+  } else if (fish.silhouette === 'lionfish') {
+    _drawLionfish(ctx, size, c, drawFishObj, animatePhase);
+  } else if (fish.silhouette === 'hammerhead') {
+    _drawHammerhead(ctx, size, c, drawFishObj, animatePhase);
+  } else if (fish.silhouette === 'flatfish') {
+    _drawFlatfish(ctx, size, c, drawFishObj, animatePhase);
   } else if (fish.silhouette === 'ray') {
     _drawRay(ctx, size, c, drawFishObj, animatePhase);
   } else if (fish.silhouette === 'eel') {
@@ -928,6 +1429,12 @@ function _traceBodyContour(ctx, arch, len, h, wag) {
     ctx.bezierCurveTo(len * 0.32, -h * 0.58, -len * 0.06, -h * 0.64, -len * 0.48, -h * 0.14 + wag);
     ctx.lineTo(-len * 0.48, h * 0.14 + wag);
     ctx.bezierCurveTo(-len * 0.08, h * 0.58, len * 0.3, h * 0.56, len * 0.54, h * 0.06);
+  } else if (a === 'disc') {
+    // Deep compressed discoid / diamond body (Discus, Angelfish, Blue Tang, Giant Gourami, Pacu)
+    ctx.moveTo(len * 0.56, h * 0.02);
+    ctx.bezierCurveTo(len * 0.36, -h * 0.68, -len * 0.2, -h * 0.66, -len * 0.48, -h * 0.14 + wag);
+    ctx.lineTo(-len * 0.48, h * 0.14 + wag);
+    ctx.bezierCurveTo(-len * 0.2, h * 0.66, len * 0.36, h * 0.68, len * 0.56, h * 0.02);
   } else if (a === 'perch') {
     // Classic spiny-finned perch / snapper / barramundi silhouette
     const browDip = arch.isBarra ? -h * 0.26 : -h * 0.42;
@@ -1296,6 +1803,29 @@ function _drawRealisticFish(ctx, s, c, fish, phase) {
       dRays,
       { skipRays: lowDetail, rayWidth: rayW }
     );
+  } else if (a === 'disc') {
+    // Sweeping continuous high ribbon dorsal fin (Discus, Emperor Angelfish, Blue Tang, Gourami)
+    const dRays = [];
+    for (let i = 0; i < 10; i++) {
+      const f = i / 9;
+      dRays.push([len * (0.28 - f * 0.68), -h * (0.48 - f * 0.24), len * (0.18 - f * 0.72), -h * (0.98 - f * 0.34)]);
+    }
+    _paintFinWithRays(
+      ctx,
+      () => {
+        ctx.beginPath();
+        ctx.moveTo(len * 0.3, -h * 0.44);
+        ctx.bezierCurveTo(len * 0.08, -h * 1.06, -len * 0.28, -h * 1.04, -len * 0.48, -h * 0.22);
+        ctx.lineTo(-len * 0.42, -h * 0.18);
+        ctx.closePath();
+      },
+      [0, -h * 0.48],
+      [-len * 0.22, -h * 1.02],
+      finBase,
+      finTip,
+      dRays,
+      { skipRays: lowDetail, rayWidth: rayW, edgeFade: finEdge }
+    );
   } else if (arch.spinyDorsal) {
     // Two-part Spiny Anterior + Soft Posterior Dorsal Fin (Perch, Tilapia, Snapper, Grouper, Bass, Barramundi, Trevally)
     const spRays = [];
@@ -1511,9 +2041,9 @@ function _drawRealisticFish(ctx, s, c, fish, phase) {
   }
 
   // Anal fin (ventral posterior)
-  const analStart = a === 'catfish' || a === 'snakehead' || a === 'burbot' || a === 'arowana' ? len * 0.02 : -len * 0.08;
-  const analEnd = -len * 0.38;
-  const analPeak = a === 'tuna' && !arch.isMackerel ? h * 1.06 : h * 0.78;
+  const analStart = a === 'disc' ? len * 0.14 : a === 'catfish' || a === 'snakehead' || a === 'burbot' || a === 'arowana' ? len * 0.02 : -len * 0.08;
+  const analEnd = a === 'disc' ? -len * 0.44 : -len * 0.38;
+  const analPeak = a === 'disc' ? h * 0.96 : a === 'tuna' && !arch.isMackerel ? h * 1.06 : h * 0.78;
   const analRays = [];
   if (!lowDetail) {
     for (let i = 0; i < 5; i++) {
@@ -1676,7 +2206,35 @@ function _drawRealisticFish(ctx, s, c, fish, phase) {
   }
 
   // 4b. Species-authentic markings & natural pigmentation
-  if (fish.id === 'sea_mackerel') {
+  if (fish.id === 'clownfish') {
+    // Iconic 3 bright white clownfish bands outlined in crisp ink black
+    for (const bx of [0.24, -0.02, -0.3]) {
+      const bw = bx === -0.02 ? len * 0.11 : len * 0.08;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bx * len - bw * 0.62, -h * 0.62, bw * 1.24, h * 1.24);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(bx * len - bw * 0.46, -h * 0.62, bw * 0.92, h * 1.24);
+    }
+  } else if (fish.id === 'whale_shark') {
+    // Whale shark iconic pale star-like constellation spots & checkerboard flank lines
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.25)';
+    ctx.lineWidth = Math.max(0.8, s * 0.02);
+    for (let i = -3; i <= 2; i++) {
+      const lx = i * len * 0.11;
+      ctx.beginPath();
+      ctx.moveTo(lx, -h * 0.5);
+      ctx.lineTo(lx, h * 0.1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(240, 249, 255, 0.84)';
+    for (let r = 0; r < 3; r++) {
+      for (let i = -4; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.arc(i * len * 0.095 + (r & 1) * len * 0.04, -h * (0.34 - r * 0.16), Math.max(1.0, s * 0.028), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (fish.id === 'sea_mackerel') {
     // Authentic wavy mackerel dorsal tiger vermiculations (upper back only!)
     ctx.strokeStyle = shadeHex(c.secondary, -0.35);
     ctx.globalAlpha = 0.65;
@@ -1863,6 +2421,24 @@ function _drawRealisticFish(ctx, s, c, fish, phase) {
   ctx.strokeStyle = 'rgba(8, 18, 28, 0.34)';
   ctx.lineWidth = clamp(s * 0.022, 0.7, 1.4);
   ctx.stroke();
+
+  // Iconic lateral saw teeth along Ancient Sawfish rostrum!
+  if (fish.id === 'sawfish_ancient') {
+    ctx.save();
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = clamp(s * 0.028, 0.9, 1.8);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const tx = len * (0.5 + i * 0.062);
+      ctx.beginPath();
+      ctx.moveTo(tx, -h * 0.08);
+      ctx.lineTo(tx + len * 0.015, -h * 0.22);
+      ctx.moveTo(tx, h * 0.02);
+      ctx.lineTo(tx + len * 0.015, h * 0.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // --------------------------------------------------------------------------
   // 5) HEAD ANATOMY: GILLS / 5 SHARK GILL SLITS, JAW / TEETH, BARBELS, EYE

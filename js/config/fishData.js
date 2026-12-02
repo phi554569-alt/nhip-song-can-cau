@@ -7,6 +7,7 @@
 
 import { RARITY } from './constants.js?v=21';
 import { EXTRA_FISH, EXTRA_ZONE_LINKS } from './fishDataExtra.js?v=21';
+import { EXTRA_FISH_V3 } from './fishDataV3.js?v=21';
 
 const ALL_TIMES = ['dawn', 'day', 'dusk', 'night'];
 
@@ -607,8 +608,9 @@ export const FISH_DATA = [
   },
 ];
 
-// --- Extended catalog: species of the 4 new zones + shared species links ---
+// --- Extended catalog: species of all 8 zones + v3.1 48-species expansion + shared zone links ---
 for (const fish of EXTRA_FISH) FISH_DATA.push(fish);
+for (const fish of EXTRA_FISH_V3) FISH_DATA.push(fish);
 for (const [fishId, extraZones] of Object.entries(EXTRA_ZONE_LINKS)) {
   const fish = FISH_DATA.find((f) => f.id === fishId);
   if (!fish) continue;
