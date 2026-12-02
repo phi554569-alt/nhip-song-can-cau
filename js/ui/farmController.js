@@ -52,6 +52,7 @@ import {
   waterCrop,
 } from '../core/farmSystems.js?v=21';
 import { SEASON_BY_ID } from '../core/v3Systems.js?v=21';
+import { renderFarmAnimalPortrait } from '../render/farmAnimalPortrait.js?v=21';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const fmt = (n) => Math.round(n || 0).toLocaleString('vi-VN');
@@ -755,14 +756,19 @@ export class FarmController {
       const sellVal = Math.round((a.stage >= 2 ? spec.sellTrophy : a.stage >= 1 ? spec.sellAdult : spec.buyCost * 0.55) * (a.mutant ? 2.4 : 1));
 
       el.innerHTML = `
-        <div class="fc-head">
-          <strong>${a.mutant ? spec.mutantIcon : spec.icon} ${a.name}</strong>
-          <span class="fc-tag">${STAGE_LABELS[a.stage] || ''}${a.mutant ? ' · ✨ Đột biến' : ''}</span>
-        </div>
-        <div class="fc-bars">
-          <span>🍽️ No: <strong>${Math.round(a.hunger)}%</strong></span>
-          <span>❤️ Tình cảm: <strong>${Math.round(a.affection)}/100</strong></span>
-          <span>📈 Lớn: <strong>${growPct}%</strong></span>
+        <div class="fc-head-wrap">
+          <canvas class="farm-animal-portrait fc-portrait" width="96" height="96"></canvas>
+          <div class="fc-head-info">
+            <div class="fc-head">
+              <strong>${a.name}</strong>
+              <span class="fc-tag">${STAGE_LABELS[a.stage] || ''}${a.mutant ? ' · ✨ Đột biến' : ''}</span>
+            </div>
+            <div class="fc-bars">
+              <span>🍽️ No: <strong>${Math.round(a.hunger)}%</strong></span>
+              <span>❤️ Tình cảm: <strong>${Math.round(a.affection)}/100</strong></span>
+              <span>📈 Lớn: <strong>${growPct}%</strong></span>
+            </div>
+          </div>
         </div>
         ${a.fishFeedBoostSec > 0 ? `<div class="fc-boost">🐟 Đang hưởng buff Cám Đạm Cá (lớn ×1.5 & +30% ★)</div>` : ''}
         <div class="fc-actions">
@@ -773,6 +779,7 @@ export class FarmController {
           <button class="small-btn danger" data-fc-act="sell">💰 Bán (${fmt(sellVal)} xu)</button>
         </div>
       `;
+      renderFarmAnimalPortrait(el.querySelector('.fc-portrait'), a.speciesId, { stage: a.stage, mutant: a.mutant });
       el.querySelectorAll('[data-fc-act]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const act = btn.getAttribute('data-fc-act');
@@ -897,16 +904,22 @@ export class FarmController {
       const card = document.createElement('div');
       card.className = 'farm-item-card';
       card.innerHTML = `
-        <div class="farm-item-top">
-          <strong>${sp.icon} ${sp.name}</strong>
-          <span class="farm-pill">${occ}/${cap} chỗ</span>
+        <div class="farm-card-media-row">
+          <canvas class="farm-animal-portrait shop-portrait" width="96" height="96"></canvas>
+          <div class="farm-card-media-body">
+            <div class="farm-item-top">
+              <strong>${sp.name}</strong>
+              <span class="farm-pill">${occ}/${cap} chỗ</span>
+            </div>
+            <div class="farm-item-desc">${sp.desc}</div>
+          </div>
         </div>
-        <div class="farm-item-desc">${sp.desc}</div>
         <div class="farm-item-foot">
-          <span class="farm-sub">Cho: ${prod?.icon || ''} ${prod?.name || ''} · Hiếm: ${sp.mutantIcon}</span>
+          <span class="farm-sub">Cho: ${prod?.icon || ''} ${prod?.name || ''} · Hiếm: ${sp.mutantName}</span>
           <button type="button" class="small-btn primary" ${occ >= cap || save.coins < sp.buyCost ? 'disabled' : ''}>Mua · ${fmt(sp.buyCost)} xu</button>
         </div>
       `;
+      renderFarmAnimalPortrait(card.querySelector('.shop-portrait'), sp.id, { stage: 1, mutant: false });
       card.querySelector('button')?.addEventListener('click', () => {
         const res = buyFarmAnimal(save, sp.id, { cosmicEvent: this.getAtmosphere?.()?.cosmicEvent || 'none' });
         if (res.ok) {

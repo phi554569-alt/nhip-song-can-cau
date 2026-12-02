@@ -358,4 +358,170 @@ export class MeshBuilder {
       }
     }
   }
+
+  /** Appends a single smooth-shaded triangle with explicit per-vertex normals & optional per-vertex colors. */
+  addSmoothTri(p0, n0, p1, n1, p2, n2, c0, c1 = c0, c2 = c0, emissive = 0) {
+    this.data.push(
+      p0[0], p0[1], p0[2], n0[0], n0[1], n0[2], c0[0], c0[1], c0[2], emissive,
+      p1[0], p1[1], p1[2], n1[0], n1[1], n1[2], c1[0], c1[1], c1[2], emissive,
+      p2[0], p2[1], p2[2], n2[0], n2[1], n2[2], c2[0], c2[1], c2[2], emissive
+    );
+  }
+
+  /**
+   * Smooth-shaded anatomical 3D ellipsoid with exact analytical outward normals and optional
+   * biological countershading (darker dorsal back blending smoothly to a lighter belly).
+   */
+  addEllipsoid(cx, cy, cz, rx, ry, rz, latSegs, lonSegs, color, rotY = 0, emissive = 0, rotX = 0, bellyColor = null) {
+    const cyR = Math.cos(rotY);
+    const syR = Math.sin(rotY);
+    const cxR = Math.cos(rotX);
+    const sxR = Math.sin(rotX);
+    const irx = 1 / Math.max(1e-4, rx);
+    const iry = 1 / Math.max(1e-4, ry);
+    const irz = 1 / Math.max(1e-4, rz);
+
+    const rings = [];
+    for (let lat = 0; lat <= latSegs; lat++) {
+      const phi = (lat / latSegs) * Math.PI;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const ring = [];
+      let vCol = color;
+      if (bellyColor) {
+        const tB = Math.max(0, Math.min(1, (-cosP + 0.15) * 0.85));
+        vCol = mixRgb(color, bellyColor, tB);
+      } else {
+        // Gentle natural dorsal-to-ventral shading even without explicit belly color
+        const shade = 0.88 + (cosP * 0.5 + 0.5) * 0.16;
+        vCol = shadeRgb(color, shade);
+      }
+
+      for (let lon = 0; lon < lonSegs; lon++) {
+        const theta = (lon / lonSegs) * Math.PI * 2;
+        const ux = sinP * Math.cos(theta);
+        const uy = cosP;
+        const uz = sinP * Math.sin(theta);
+
+        // Local position & exact analytical outward normal
+        const lx = ux * rx;
+        const ly = uy * ry;
+        const lz = uz * rz;
+        let lnx = ux * irx;
+        let lny = uy * iry;
+        let lnz = uz * irz;
+        const nLen = Math.hypot(lnx, lny, lnz) || 1;
+        lnx /= nLen; lny /= nLen; lnz /= nLen;
+
+        // Rotate X then Y
+        const y1 = ly * cxR - lz * sxR;
+        const z1 = ly * sxR + lz * cxR;
+        const ny1 = lny * cxR - lnz * sxR;
+        const nz1 = lny * sxR + lnz * cxR;
+
+        const p = [cx + lx * cyR + z1 * syR, cy + y1, cz - lx * syR + z1 * cyR];
+        const n = [lnx * cyR + nz1 * syR, ny1, -lnx * syR + nz1 * cyR];
+        ring.push({ p, n, c: vCol });
+      }
+      rings.push(ring);
+    }
+
+    for (let lat = 0; lat < latSegs; lat++) {
+      for (let lon = 0; lon < lonSegs; lon++) {
+        const nextLon = (lon + 1) % lonSegs;
+        const a = rings[lat][lon];
+        const b = rings[lat][nextLon];
+        const c = rings[lat + 1][lon];
+        const d = rings[lat + 1][nextLon];
+        if (lat === 0) {
+          this.addSmoothTri(a.p, a.n, d.p, d.n, c.p, c.n, a.c, d.c, c.c, emissive);
+        } else if (lat === latSegs - 1) {
+          this.addSmoothTri(a.p, a.n, b.p, b.n, c.p, c.n, a.c, b.c, c.c, emissive);
+        } else {
+          this.addSmoothTri(a.p, a.n, b.p, b.n, d.p, d.n, a.c, b.c, d.c, emissive);
+          this.addSmoothTri(a.p, a.n, d.p, d.n, c.p, c.n, a.c, d.c, c.c, emissive);
+        }
+      }
+    }
+  }
+
+  /**
+   * Smooth-shaded tapered cylindrical limb / neck / horn / beak / tail segment between any two 3D points.
+   */
+  addLimb(p0, p1, r0, r1, segs, color, emissive = 0, capEnds = true) {
+    let dx = p1[0] - p0[0];
+    let dy = p1[1] - p0[1];
+    let dz = p1[2] - p0[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-4) return;
+    dx /= len; dy /= len; dz /= len;
+
+    // Build orthonormal basis (u, v) perpendicular to axis d
+    const ref = Math.abs(dy) < 0.92 ? [0, 1, 0] : [1, 0, 0];
+    let ux = dy * ref[2] - dz * ref[1];
+    let uy = dz * ref[0] - dx * ref[2];
+    let uz = dx * ref[1] - dy * ref[0];
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    ux /= uLen; uy /= uLen; uz /= uLen;
+
+    const vx = dy * uz - dz * uy;
+    const vy = dz * ux - dx * uz;
+    const vz = dx * uy - dy * ux;
+
+    const slope = (r0 - r1) / len;
+    const ring0 = [];
+    const ring1 = [];
+    const norms = [];
+
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const rx = ux * ca + vx * sa;
+      const ry = uy * ca + vy * sa;
+      const rz = uz * ca + vz * sa;
+      let nx = rx + dx * slope;
+      let ny = ry + dy * slope;
+      let nz = rz + dz * slope;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      norms.push([nx / nLen, ny / nLen, nz / nLen]);
+      ring0.push([p0[0] + rx * r0, p0[1] + ry * r0, p0[2] + rz * r0]);
+      ring1.push([p1[0] + rx * r1, p1[1] + ry * r1, p1[2] + rz * r1]);
+    }
+
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      if (r1 <= 1e-4) {
+        this.addSmoothTri(ring0[i], norms[i], ring0[j], norms[j], p1, [dx, dy, dz], color, color, color, emissive);
+      } else if (r0 <= 1e-4) {
+        this.addSmoothTri(p0, [-dx, -dy, -dz], ring1[j], norms[j], ring1[i], norms[i], color, color, color, emissive);
+      } else {
+        this.addSmoothTri(ring0[i], norms[i], ring0[j], norms[j], ring1[j], norms[j], color, color, color, emissive);
+        this.addSmoothTri(ring0[i], norms[i], ring1[j], norms[j], ring1[i], norms[i], color, color, color, emissive);
+      }
+      if (capEnds) {
+        if (r1 > 1e-4) this.addSmoothTri(ring1[i], [dx, dy, dz], ring1[j], [dx, dy, dz], p1, [dx, dy, dz], color, color, color, emissive);
+        if (r0 > 1e-4) this.addSmoothTri(ring0[j], [-dx, -dy, -dz], ring0[i], [-dx, -dy, -dz], p0, [-dx, -dy, -dz], color, color, color, emissive);
+      }
+    }
+  }
+
+  /** Soft grounded contact shadow oval right above the grass/ground beneath a 3D animal. */
+  addContactShadow(cx, cy, cz, rx, rz, rotY = 0, segs = 10, color = [0.1, 0.22, 0.1]) {
+    const cyR = Math.cos(rotY);
+    const syR = Math.sin(rotY);
+    const center = [cx, cy, cz];
+    const up = [0, 1, 0];
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const lx = Math.cos(a) * rx;
+      const lz = Math.sin(a) * rz;
+      pts.push([cx + lx * cyR + lz * syR, cy, cz - lx * syR + lz * cyR]);
+    }
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      this.addSmoothTri(center, up, pts[j], up, pts[i], up, color, color, color, 0);
+    }
+  }
 }

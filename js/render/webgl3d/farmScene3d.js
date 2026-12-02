@@ -393,198 +393,447 @@ export function buildFarmStaticMesh(farm, season = 'spring') {
 }
 
 // ============================================================================
-// 7 SCULPTED 3D ANIMAL SPECIES BUILDERS
+// 7 LIFELIKE ANATOMICALLY SCULPTED 3D ANIMAL SPECIES BUILDERS
 // ============================================================================
-function appendChicken3D(mb, a, spec, time) {
-  const sc = a.stage >= 2 ? 1.24 : a.stage === 1 ? 1.0 : 0.66;
-  const bodyCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const accCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.35 : 0;
-  const peck = a.moveState === 'eat' ? Math.abs(Math.sin(a.walkPhase * 2.2)) * 0.22 : 0;
-  const hop = a.moveState === 'walk' ? Math.abs(Math.sin(a.walkPhase)) * 0.08 : 0;
-
-  const box = (lx, ly, lz, sx, sy, sz, col, r = 0, e = em) => {
-    const p = rotPt(a.x, hop, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY + r, e);
+function makeAnimalRig(mb, ox, oy, oz, rotY, sc) {
+  const pt = (lx, ly, lz) => rotPt(ox, oy, oz, lx * sc, ly * sc, lz * sc, rotY);
+  const ell = (lx, ly, lz, rx, ry, rz, col, opts = {}) => {
+    const p = pt(lx, ly, lz);
+    mb.addEllipsoid(
+      p[0], p[1], p[2],
+      rx * sc, ry * sc, rz * sc,
+      opts.lat ?? 5, opts.lon ?? 8,
+      col, rotY + (opts.ry ?? 0), opts.em ?? 0, opts.rxAng ?? 0, opts.belly ?? null
+    );
   };
-  // Legs
-  box(-0.11, 0.14, 0, 0.06, 0.28, 0.06, hexRgb('#f59e0b'));
-  box(0.11, 0.14, 0, 0.06, 0.28, 0.06, hexRgb('#f59e0b'));
-  // Plump body & side wings
-  box(0, 0.42, 0, 0.46, 0.38, 0.56, bodyCol);
-  box(-0.26, 0.44, -0.02, 0.08, 0.24, 0.38, shadeRgb(bodyCol, 0.92));
-  box(0.26, 0.44, -0.02, 0.08, 0.24, 0.38, shadeRgb(bodyCol, 0.92));
-  // Tail feathers
-  box(0, 0.62, -0.32, 0.18, 0.28, 0.18, a.mutant ? accCol : shadeRgb(bodyCol, 0.88));
-  // Head, red comb, wattle & yellow beak (facing +Z local!)
-  box(0, 0.72 - peck, 0.28, 0.24, 0.24, 0.24, bodyCol);
-  box(0, 0.88 - peck, 0.28, 0.07, 0.14, 0.22, accCol, 0, a.mutant ? 0.55 : 0); // Red comb!
-  box(0, 0.7 - peck, 0.44, 0.1, 0.09, 0.16, hexRgb('#f59e0b')); // Yellow beak!
-  box(-0.125, 0.75 - peck, 0.34, 0.03, 0.05, 0.05, hexRgb('#111827'), 0, 0);
-  box(0.125, 0.75 - peck, 0.34, 0.03, 0.05, 0.05, hexRgb('#111827'), 0, 0);
+  const limb = (p0, p1, r0, r1, col, opts = {}) => {
+    mb.addLimb(
+      pt(p0[0], p0[1], p0[2]),
+      pt(p1[0], p1[1], p1[2]),
+      r0 * sc, r1 * sc,
+      opts.segs ?? 6, col, opts.em ?? 0, opts.cap ?? true
+    );
+  };
+  const eye = (lx, ly, lz, r = 0.036) => {
+    ell(lx, ly, lz, r, r, r, hexRgb('#0b111b'), { lat: 3, lon: 6 });
+    // Tiny glassy catchlight gleam so every animal looks soulful & alive!
+    ell(lx + Math.sign(lx) * r * 0.28, ly + r * 0.32, lz + r * 0.62, r * 0.36, r * 0.36, r * 0.36, hexRgb('#ffffff'), { lat: 2, lon: 4, em: 0.85 });
+  };
+  const shadow = (rx, rz, col = [0.1, 0.22, 0.1]) => {
+    mb.addContactShadow(ox, 0.035, oz, rx * sc, rz * sc, rotY, 10, col);
+  };
+  return { pt, ell, limb, eye, shadow };
+}
+
+function appendChicken3D(mb, a, spec, time) {
+  const isChick = a.stage === 0;
+  const sc = a.stage >= 2 ? 1.24 : a.stage === 1 ? 1.0 : 0.64;
+  const em = a.mutant ? 0.34 : 0;
+  const peck = a.moveState === 'eat' ? Math.abs(Math.sin(a.walkPhase * 2.4)) * 0.26 : 0;
+  const bob = a.moveState === 'walk' ? Math.abs(Math.sin(a.walkPhase)) * 0.06 : 0;
+  const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.08 : 0;
+  const wingFlap = a.moveState === 'walk' ? Math.sin(a.walkPhase * 2) * 0.05 : Math.sin(time * 2 + a.x) * 0.015;
+
+  // Authentic Vietnamese Heritage Chicken (Gà Ta) plumage vs Fluffy Yellow Chick vs Fire Phoenix!
+  const backCol = a.mutant ? hexRgb('#ea580c') : isChick ? hexRgb('#facc15') : hexRgb('#c77b38');
+  const bellyCol = a.mutant ? hexRgb('#fde047') : isChick ? hexRgb('#fef08a') : hexRgb('#f3e7d3');
+  const wingCol = a.mutant ? hexRgb('#f97316') : isChick ? hexRgb('#eab308') : hexRgb('#9e4e20');
+  const tailCol = a.mutant ? hexRgb('#fbbf24') : isChick ? hexRgb('#eab308') : hexRgb('#1f3832');
+  const combCol = a.mutant ? hexRgb('#fef08a') : hexRgb('#dc2626');
+  const beakCol = hexRgb('#f59e0b');
+  const legCol = hexRgb('#d99b26');
+
+  const rig = makeAnimalRig(mb, a.x, bob, a.z, a.rotY, sc);
+  rig.shadow(0.32, 0.38);
+
+  // Slender scaly shanks + drumstick thighs + 3-toed spread feet!
+  for (const sx of [-1, 1]) {
+    const zf = sx * stride;
+    rig.ell(sx * 0.11, 0.28, -0.02 + zf * 0.4, 0.08, 0.11, 0.09, bellyCol, { lat: 3, lon: 6 });
+    rig.limb([sx * 0.11, 0.22, -0.02 + zf * 0.4], [sx * 0.11, 0.03, 0.02 + zf], 0.028, 0.022, legCol, { segs: 5 });
+    // 3 spread toes gripping ground
+    rig.limb([sx * 0.11, 0.03, 0.02 + zf], [sx * 0.11, 0.02, 0.14 + zf], 0.018, 0.01, legCol, { segs: 4 });
+    rig.limb([sx * 0.11, 0.03, 0.02 + zf], [sx * 0.17, 0.02, 0.11 + zf], 0.016, 0.01, legCol, { segs: 4 });
+    rig.limb([sx * 0.11, 0.03, 0.02 + zf], [sx * 0.05, 0.02, 0.11 + zf], 0.016, 0.01, legCol, { segs: 4 });
+  }
+
+  // Plump teardrop chicken torso + rounded feathered chest
+  rig.ell(0, 0.44, -0.02, 0.24, 0.22, 0.34, backCol, { lat: 5, lon: 9, em, rxAng: -0.18, belly: bellyCol });
+  rig.ell(0, 0.46, 0.18, 0.19, 0.19, 0.18, bellyCol, { lat: 4, lon: 8, em: em * 0.5 });
+
+  // Layered folded curved side wings
+  rig.ell(-0.22 - wingFlap * 0.4, 0.46 + wingFlap, -0.04, 0.075, 0.15, 0.25, wingCol, { lat: 4, lon: 7, em, rxAng: -0.15 });
+  rig.ell(0.22 + wingFlap * 0.4, 0.46 + wingFlap, -0.04, 0.075, 0.15, 0.25, wingCol, { lat: 4, lon: 7, em, rxAng: -0.15 });
+
+  // Arched fanned tail sickle plumes (3 curving tapered feathers!)
+  if (!isChick) {
+    rig.limb([0, 0.48, -0.26], [0, 0.78, -0.46], 0.075, 0.015, tailCol, { segs: 5, em: a.mutant ? 0.55 : 0 });
+    rig.limb([-0.06, 0.47, -0.25], [-0.12, 0.72, -0.45], 0.06, 0.012, shadeRgb(tailCol, 1.15), { segs: 5, em: a.mutant ? 0.45 : 0 });
+    rig.limb([0.06, 0.47, -0.25], [0.12, 0.72, -0.45], 0.06, 0.012, shadeRgb(tailCol, 1.15), { segs: 5, em: a.mutant ? 0.45 : 0 });
+  } else {
+    rig.ell(0, 0.52, -0.28, 0.09, 0.09, 0.11, backCol, { lat: 3, lon: 6 });
+  }
+
+  // Graceful S-curved feathered neck + sculpted oval head
+  const headY = 0.78 - peck;
+  const headZ = 0.28 + peck * 0.45;
+  rig.limb([0, 0.52, 0.18], [0, headY - 0.08, headZ - 0.03], 0.11, 0.085, backCol, { segs: 6, em });
+  rig.ell(0, headY, headZ, 0.115, 0.12, 0.135, backCol, { lat: 5, lon: 8, em, belly: bellyCol });
+
+  // 3-lobed serrated crimson comb + dual dangling wattles under chin!
+  if (!isChick) {
+    rig.ell(0, headY + 0.13, headZ + 0.02, 0.028, 0.065, 0.045, combCol, { lat: 3, lon: 6, em: a.mutant ? 0.7 : 0.08 });
+    rig.ell(0, headY + 0.14, headZ - 0.04, 0.028, 0.075, 0.048, combCol, { lat: 3, lon: 6, em: a.mutant ? 0.7 : 0.08 });
+    rig.ell(0, headY + 0.11, headZ - 0.1, 0.024, 0.055, 0.04, combCol, { lat: 3, lon: 6, em: a.mutant ? 0.7 : 0.08 });
+    rig.ell(-0.038, headY - 0.08, headZ + 0.09, 0.024, 0.048, 0.028, combCol, { lat: 3, lon: 5 });
+    rig.ell(0.038, headY - 0.08, headZ + 0.09, 0.024, 0.048, 0.028, combCol, { lat: 3, lon: 5 });
+  }
+
+  // Sharp tapered keratin beak (upper & lower mandible) + glassy eyes
+  rig.limb([0, headY - 0.01, headZ + 0.11], [0, headY - 0.04, headZ + 0.25], 0.048, 0.008, beakCol, { segs: 5 });
+  rig.limb([0, headY - 0.04, headZ + 0.1], [0, headY - 0.055, headZ + 0.21], 0.034, 0.008, shadeRgb(beakCol, 0.85), { segs: 5 });
+  rig.eye(-0.095, headY + 0.025, headZ + 0.065, 0.028);
+  rig.eye(0.095, headY + 0.025, headZ + 0.065, 0.028);
 }
 
 function appendDuck3D(mb, a, spec, time) {
-  const sc = a.stage >= 2 ? 1.24 : a.stage === 1 ? 1.0 : 0.68;
-  const bodyCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const headCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.3 : 0;
-  const bob = Math.sin(time * 2.8 + a.x) * 0.05 + 0.08;
+  const isDuckling = a.stage === 0;
+  const sc = a.stage >= 2 ? 1.24 : a.stage === 1 ? 1.0 : 0.64;
+  const em = a.mutant ? 0.28 : 0;
+  const bob = Math.sin(time * 2.8 + a.x) * 0.04 + 0.08;
+  const isSwan = a.mutant;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, e = em) => {
-    const p = rotPt(a.x, bob, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY, e);
-  };
-  box(0, 0.28, 0, 0.52, 0.34, 0.74, bodyCol);
-  box(0, 0.42, -0.38, 0.2, 0.16, 0.18, shadeRgb(bodyCol, 0.9));
-  // Neck & Emerald/Swan Head
-  const neckH = a.mutant ? 0.42 : 0.26;
-  box(0, 0.48 + neckH * 0.35, 0.3, 0.18, neckH, 0.18, headCol);
-  box(0, 0.54 + neckH * 0.72, 0.34, 0.26, 0.24, 0.26, headCol);
-  // Broad orange duck bill
-  box(0, 0.48 + neckH * 0.68, 0.55, 0.2, 0.08, 0.24, hexRgb('#f97316'), 0);
-  box(-0.135, 0.56 + neckH * 0.72, 0.39, 0.03, 0.05, 0.05, hexRgb('#0f172a'), 0);
-  box(0.135, 0.56 + neckH * 0.72, 0.39, 0.03, 0.05, 0.05, hexRgb('#0f172a'), 0);
+  // Authentic Mallard / Runner Duck coloration vs Fluffy Yellow Duckling vs Pure White Swan!
+  const hullCol = isSwan ? hexRgb('#f8fafc') : isDuckling ? hexRgb('#facc15') : hexRgb('#bfc5cb');
+  const bellyCol = isSwan ? hexRgb('#e0f2fe') : isDuckling ? hexRgb('#fef08a') : hexRgb('#e6e8eb');
+  const breastCol = isSwan ? hexRgb('#ffffff') : isDuckling ? hexRgb('#fde047') : hexRgb('#7d3e26');
+  const headCol = isSwan ? hexRgb('#ffffff') : isDuckling ? hexRgb('#eab308') : hexRgb('#146c43');
+  const wingCol = isSwan ? hexRgb('#f1f5f9') : isDuckling ? hexRgb('#d97706') : hexRgb('#6e5c4c');
+  const speculumCol = isSwan ? hexRgb('#38bdf8') : hexRgb('#2563eb');
+  const billCol = isSwan ? hexRgb('#fb923c') : hexRgb('#f59e0b');
+
+  // Animated concentric white water-ripple ring gently expanding on the Duck Pond surface!
+  const ripPulse = 0.56 + ((time * 0.45 + Math.abs(a.x) * 0.3) % 1) * 0.48;
+  mb.addContactShadow(a.x, 0.095, a.z, ripPulse * sc, ripPulse * 1.15 * sc, a.rotY, 12, [0.55, 0.86, 0.96]);
+
+  const rig = makeAnimalRig(mb, a.x, bob, a.z, a.rotY, sc);
+
+  // Smooth boat-shaped waterfowl hull + rich chestnut chest + upturned drake tail
+  rig.ell(0, 0.24, 0, 0.27, 0.19, 0.42, hullCol, { lat: 5, lon: 9, em, belly: bellyCol });
+  rig.ell(0, 0.27, 0.24, 0.22, 0.18, 0.2, breastCol, { lat: 4, lon: 8, em: em * 0.4 });
+  rig.limb([0, 0.28, -0.34], [0, 0.44, -0.54], 0.11, 0.022, isSwan ? hullCol : hexRgb('#1e293b'), { segs: 5, em });
+
+  // Folded arched waterfowl wings + iridescent royal-blue Mallard speculum wing patch!
+  const wingLift = isSwan ? 0.11 : 0;
+  rig.ell(-0.24, 0.3 + wingLift, -0.04, 0.075, 0.13 + wingLift * 0.5, 0.3, wingCol, { lat: 4, lon: 7, em });
+  rig.ell(0.24, 0.3 + wingLift, -0.04, 0.075, 0.13 + wingLift * 0.5, 0.3, wingCol, { lat: 4, lon: 7, em });
+  if (!isDuckling) {
+    rig.ell(-0.28, 0.29 + wingLift, -0.08, 0.025, 0.055, 0.12, speculumCol, { lat: 3, lon: 5, em: 0.25 });
+    rig.ell(0.28, 0.29 + wingLift, -0.08, 0.025, 0.055, 0.12, speculumCol, { lat: 3, lon: 5, em: 0.25 });
+  }
+
+  // Graceful S-curved neck (tall & regal for Swan Mutant!) + crisp Mallard white neck collar!
+  const neckTopY = isSwan ? 0.88 : isDuckling ? 0.52 : 0.66;
+  const neckMidZ = isSwan ? 0.24 : 0.29;
+  const headZ = isSwan ? 0.36 : 0.34;
+  rig.limb([0, 0.32, 0.26], [0, (0.32 + neckTopY) * 0.5, neckMidZ], 0.11, 0.085, isSwan ? hullCol : breastCol, { segs: 6, em });
+  if (!isDuckling && !isSwan) {
+    // Iconic crisp white collar ring around Mallard drake neck!
+    rig.ell(0, (0.32 + neckTopY) * 0.5 + 0.02, neckMidZ + 0.01, 0.095, 0.036, 0.095, hexRgb('#f8fafc'), { lat: 3, lon: 7 });
+  }
+  rig.limb([0, (0.32 + neckTopY) * 0.5, neckMidZ], [0, neckTopY, headZ], 0.082, 0.075, headCol, { segs: 6, em });
+
+  // Sculpted smooth duck head + broad flattened spatulate duck bill + dark bill tip
+  rig.ell(0, neckTopY + 0.04, headZ + 0.02, 0.125, 0.115, 0.155, headCol, { lat: 5, lon: 8, em });
+  rig.ell(0, neckTopY + 0.01, headZ + 0.22, 0.095, 0.036, 0.145, billCol, { lat: 4, lon: 7 });
+  rig.ell(0, neckTopY + 0.01, headZ + 0.34, 0.038, 0.022, 0.032, hexRgb('#1e293b'), { lat: 3, lon: 5 });
+  rig.eye(-0.105, neckTopY + 0.065, headZ + 0.08, 0.028);
+  rig.eye(0.105, neckTopY + 0.065, headZ + 0.08, 0.028);
 }
 
 function appendPig3D(mb, a, spec) {
-  const sc = a.stage >= 2 ? 1.25 : a.stage === 1 ? 1.0 : 0.64;
-  const bodyCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const snoutCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.35 : 0;
-  const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.1 : 0;
-  const snuffle = a.moveState === 'eat' ? Math.abs(Math.sin(a.walkPhase * 2)) * 0.14 : 0;
+  const sc = a.stage >= 2 ? 1.24 : a.stage === 1 ? 1.0 : 0.62;
+  const em = a.mutant ? 0.32 : 0;
+  const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.11 : 0;
+  const snuffle = a.moveState === 'eat' ? Math.abs(Math.sin(a.walkPhase * 2.2)) * 0.18 : 0;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, e = em) => {
-    const p = rotPt(a.x, 0, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY, e);
-  };
-  // 4 chunky trotters
-  box(-0.24, 0.2, 0.32 + stride, 0.18, 0.4, 0.18, shadeRgb(bodyCol, 0.88));
-  box(0.24, 0.2, 0.32 - stride, 0.18, 0.4, 0.18, shadeRgb(bodyCol, 0.88));
-  box(-0.24, 0.2, -0.32 - stride, 0.18, 0.4, 0.18, shadeRgb(bodyCol, 0.88));
-  box(0.24, 0.2, -0.32 + stride, 0.18, 0.4, 0.18, shadeRgb(bodyCol, 0.88));
-  // Plump round pig body
-  box(0, 0.62, 0, 0.76, 0.62, 1.08, bodyCol);
-  // Head, floppy ears, flat snout & curly tail!
-  box(0, 0.72 - snuffle, 0.66, 0.52, 0.48, 0.48, bodyCol);
-  box(0, 0.64 - snuffle, 0.94, 0.3, 0.22, 0.16, snoutCol);
-  box(-0.26, 0.94 - snuffle, 0.62, 0.16, 0.18, 0.14, shadeRgb(snoutCol, 0.92));
-  box(0.26, 0.94 - snuffle, 0.62, 0.16, 0.18, 0.14, shadeRgb(snoutCol, 0.92));
-  box(-0.16, 0.78 - snuffle, 0.9, 0.06, 0.06, 0.04, hexRgb('#111827'), 0);
-  box(0.16, 0.78 - snuffle, 0.9, 0.06, 0.06, 0.04, hexRgb('#111827'), 0);
-  box(0, 0.76, -0.58, 0.12, 0.14, 0.12, snoutCol);
+  // Authentic rosy-peach farm pig hide vs shimmering Golden Fortune Pig!
+  const backCol = a.mutant ? hexRgb('#f59e0b') : hexRgb('#f2a6b6');
+  const bellyCol = a.mutant ? hexRgb('#fef08a') : hexRgb('#fde2e8');
+  const snoutCol = a.mutant ? hexRgb('#fbbf24') : hexRgb('#e8839a');
+  const hoofCol = hexRgb('#3f3532');
+
+  const rig = makeAnimalRig(mb, a.x, 0, a.z, a.rotY, sc);
+  rig.shadow(0.48, 0.68, [0.16, 0.14, 0.11]);
+
+  // 4 articulated tapered pig legs (chubby upper ham/shoulder -> slender shin -> dark cloven hooves!)
+  const legSpecs = [
+    [-0.22, 0.34, stride], [0.22, 0.34, -stride],
+    [-0.24, -0.34, -stride], [0.24, -0.34, stride],
+  ];
+  for (const [lx, lz, st] of legSpecs) {
+    const hipY = 0.44;
+    const knee = [lx, 0.24, lz + st * 0.55];
+    const ankle = [lx, 0.07, lz + st];
+    rig.limb([lx, hipY, lz], knee, 0.115, 0.072, backCol, { segs: 6, em });
+    rig.limb(knee, ankle, 0.07, 0.056, shadeRgb(backCol, 0.94), { segs: 6, em });
+    rig.limb(ankle, [lx, 0.0, lz + st + 0.02], 0.06, 0.066, hoofCol, { segs: 6 });
+  }
+
+  // Smooth plump barrel torso + rounded shoulder hump + curved ham hindquarters
+  rig.ell(0, 0.58, 0.0, 0.4, 0.35, 0.58, backCol, { lat: 6, lon: 10, em, belly: bellyCol });
+  rig.ell(0, 0.59, -0.34, 0.36, 0.32, 0.3, backCol, { lat: 5, lon: 8, em, belly: bellyCol });
+  rig.ell(0, 0.61, 0.34, 0.33, 0.3, 0.28, backCol, { lat: 5, lon: 8, em, belly: bellyCol });
+
+  // Thick muscular neck, rounded pig cheeks/jowls & projecting flat cylindrical snout with 2 dark nostrils!
+  const hy = 0.62 - snuffle;
+  const hz = 0.68;
+  rig.ell(0, hy, hz, 0.27, 0.25, 0.29, backCol, { lat: 5, lon: 9, em, belly: bellyCol });
+  rig.ell(0, hy - 0.05, hz + 0.1, 0.24, 0.16, 0.18, bellyCol, { lat: 4, lon: 7, em: em * 0.5 }); // Cute chubby jowls!
+  // Snout bridge + flat pink snout disc + 2 nostrils
+  rig.limb([0, hy - 0.03, hz + 0.18], [0, hy - 0.05, hz + 0.38], 0.145, 0.12, snoutCol, { segs: 8, em });
+  rig.ell(-0.045, hy - 0.045, hz + 0.385, 0.024, 0.032, 0.018, hexRgb('#5c2534'), { lat: 3, lon: 5 });
+  rig.ell(0.045, hy - 0.045, hz + 0.385, 0.024, 0.032, 0.018, hexRgb('#5c2534'), { lat: 3, lon: 5 });
+
+  // Large drooping triangular pig ears flopping gently forward over the eyes!
+  const earFlop = Math.sin(a.walkPhase * 1.5) * 0.025;
+  rig.ell(-0.22, hy + 0.2 + earFlop, hz + 0.05, 0.095, 0.045, 0.16, snoutCol, { lat: 4, lon: 6, ry: -0.45, rxAng: 0.52, em });
+  rig.ell(0.22, hy + 0.2 - earFlop, hz + 0.05, 0.095, 0.045, 0.16, snoutCol, { lat: 4, lon: 6, ry: 0.45, rxAng: 0.52, em });
+
+  // Soulful dark pig eyes
+  rig.eye(-0.18, hy + 0.075, hz + 0.17, 0.034);
+  rig.eye(0.18, hy + 0.075, hz + 0.17, 0.034);
+
+  // Genuine 3-segment helical spiral curly tail!
+  rig.limb([0, 0.66, -0.58], [0.07, 0.72, -0.66], 0.036, 0.028, snoutCol, { segs: 5, em });
+  rig.limb([0.07, 0.72, -0.66], [-0.04, 0.77, -0.7], 0.028, 0.022, snoutCol, { segs: 5, em });
+  rig.limb([-0.04, 0.77, -0.7], [0.03, 0.72, -0.74], 0.022, 0.014, snoutCol, { segs: 5, em });
 }
 
 function appendCow3D(mb, a, spec, time) {
-  const sc = a.stage >= 2 ? 1.22 : a.stage === 1 ? 1.0 : 0.62;
-  const bodyCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const spotCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.22 : 0;
+  const sc = a.stage >= 2 ? 1.2 : a.stage === 1 ? 1.0 : 0.6;
+  const em = a.mutant ? 0.2 : 0;
   const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.14 : 0;
-  const graze = a.moveState === 'eat' ? 0.32 : 0;
+  const graze = a.moveState === 'eat' ? 0.42 : 0;
+  const headDropZ = a.moveState === 'eat' ? 0.18 : 0;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, e = em) => {
-    const p = rotPt(a.x, 0, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY, e);
-  };
-  // 4 sturdy legs
-  box(-0.34, 0.38, 0.52 + stride, 0.22, 0.76, 0.22, bodyCol);
-  box(0.34, 0.38, 0.52 - stride, 0.22, 0.76, 0.22, bodyCol);
-  box(-0.34, 0.38, -0.52 - stride, 0.22, 0.76, 0.22, bodyCol);
-  box(0.34, 0.38, -0.52 + stride, 0.22, 0.76, 0.22, bodyCol);
-  // Broad Holstein torso + iconic patches + pink udder
-  box(0, 1.08, 0, 0.96, 0.82, 1.56, bodyCol);
-  box(-0.49, 1.15, 0.18, 0.04, 0.44, 0.58, spotCol);
-  box(0.49, 1.05, -0.24, 0.04, 0.46, 0.62, spotCol);
-  box(0, 1.5, -0.1, 0.56, 0.04, 0.64, spotCol);
-  box(0, 0.64, -0.24, 0.46, 0.2, 0.42, hexRgb('#f9a8d4'), 0);
-  // Head, pink muzzle, curved horns & swinging tail
-  box(0, 1.24 - graze, 0.96, 0.56, 0.54, 0.58, bodyCol);
-  box(0, 1.08 - graze, 1.28, 0.46, 0.28, 0.22, hexRgb('#f9a8d4'), 0);
-  box(-0.24, 1.56 - graze, 0.9, 0.1, 0.24, 0.1, hexRgb('#fef3c7'), 0);
-  box(0.24, 1.56 - graze, 0.9, 0.1, 0.24, 0.1, hexRgb('#fef3c7'), 0);
-  box(-0.29, 1.3 - graze, 1.12, 0.04, 0.08, 0.08, hexRgb('#0f172a'), 0);
-  box(0.29, 1.3 - graze, 1.12, 0.04, 0.08, 0.08, hexRgb('#0f172a'), 0);
-  const tailWag = Math.sin(time * 3.6 + a.x) * 0.14;
-  box(tailWag, 0.92, -0.84, 0.09, 0.58, 0.09, spotCol);
+  // Authentic Dairy Holstein white + rich charcoal patches vs Strawberry Milk Cow Mutant!
+  const hideCol = a.mutant ? hexRgb('#fff1f2') : hexRgb('#f4f2ec');
+  const bellyCol = a.mutant ? hexRgb('#ffe4e6') : hexRgb('#e3dfd5');
+  const patchCol = a.mutant ? hexRgb('#f43f5e') : hexRgb('#1e242b');
+  const muzzleCol = a.mutant ? hexRgb('#fda4af') : hexRgb('#e8b4b8');
+  const hornCol = hexRgb('#f3e5bd');
+  const hoofCol = hexRgb('#262423');
+
+  const rig = makeAnimalRig(mb, a.x, 0, a.z, a.rotY, sc);
+  rig.shadow(0.62, 0.96);
+
+  // 4 slender articulated bovine legs (muscular thigh/shoulder -> knee -> slender cannon bone -> dark cloven hooves!)
+  const legs = [
+    [-0.3, 0.52, stride, true], [0.3, 0.52, -stride, true],
+    [-0.32, -0.52, -stride, false], [0.32, -0.52, stride, false],
+  ];
+  for (const [lx, lz, st, isFront] of legs) {
+    const hip = [lx, 0.84, lz];
+    const knee = [lx, 0.44, lz + st * 0.5 + (isFront ? 0.02 : -0.04)];
+    const fetlock = [lx, 0.09, lz + st];
+    const upperCol = !isFront && lx < 0 ? patchCol : hideCol;
+    rig.limb(hip, knee, 0.135, 0.082, upperCol, { segs: 6, em });
+    rig.limb(knee, fetlock, 0.076, 0.056, hideCol, { segs: 6, em });
+    rig.limb(fetlock, [lx, 0.0, lz + st + 0.02], 0.064, 0.074, hoofCol, { segs: 6 });
+  }
+
+  // Deep muscular bovine ribcage + broad brisket chest + sculpted rump + hanging throat dewlap!
+  rig.ell(0, 1.08, 0.0, 0.47, 0.44, 0.78, hideCol, { lat: 6, lon: 10, em, belly: bellyCol });
+  rig.ell(0, 1.12, 0.48, 0.4, 0.39, 0.36, hideCol, { lat: 5, lon: 8, em, belly: bellyCol });
+  rig.ell(0, 1.12, -0.52, 0.43, 0.38, 0.36, hideCol, { lat: 5, lon: 8, em, belly: bellyCol });
+
+  // Organic contoured Holstein saddle & flank patches hugging the rounded barrel!
+  rig.ell(-0.34, 1.18, 0.14, 0.18, 0.28, 0.34, patchCol, { lat: 4, lon: 7, em });
+  rig.ell(0.35, 1.12, -0.22, 0.17, 0.27, 0.36, patchCol, { lat: 4, lon: 7, em });
+  rig.ell(0.02, 1.38, -0.08, 0.34, 0.16, 0.36, patchCol, { lat: 4, lon: 7, em });
+  rig.ell(-0.22, 1.16, -0.58, 0.24, 0.24, 0.22, patchCol, { lat: 4, lon: 6, em });
+
+  // Plump soft pink dairy udder + 4 distinct teats underneath hindquarters!
+  if (a.stage >= 1) {
+    rig.ell(0, 0.7, -0.34, 0.23, 0.16, 0.24, muzzleCol, { lat: 4, lon: 7 });
+    for (const [tx, tz] of [[-0.09, -0.26], [0.09, -0.26], [-0.08, -0.41], [0.08, -0.41]]) {
+      rig.limb([tx, 0.58, tz], [tx, 0.49, tz], 0.026, 0.018, shadeRgb(muzzleCol, 0.9), { segs: 4 });
+    }
+  }
+
+  // Muscular curved neck + throat dewlap + tapered bovine head & broad moist pink muzzle!
+  const hy = 1.24 - graze;
+  const hz = 1.02 + headDropZ;
+  rig.limb([0, 1.14, 0.56], [0, hy - 0.02, hz - 0.12], 0.28, 0.2, hideCol, { segs: 7, em });
+  rig.ell(0, 0.94 - graze * 0.4, 0.76, 0.11, 0.16, 0.22, bellyCol, { lat: 3, lon: 6 }); // Throat dewlap!
+  rig.ell(0, hy, hz, 0.24, 0.25, 0.3, hideCol, { lat: 5, lon: 8, em });
+  rig.ell(-0.14, hy + 0.05, hz + 0.04, 0.12, 0.14, 0.16, patchCol, { lat: 4, lon: 6, em }); // Facial patch!
+  // Broad wet pink muzzle + 2 dark nostrils
+  rig.ell(0, hy - 0.1, hz + 0.28, 0.2, 0.14, 0.16, muzzleCol, { lat: 5, lon: 8 });
+  rig.ell(-0.08, hy - 0.08, hz + 0.42, 0.032, 0.026, 0.02, hexRgb('#3b2229'), { lat: 3, lon: 5 });
+  rig.ell(0.08, hy - 0.08, hz + 0.42, 0.032, 0.026, 0.02, hexRgb('#3b2229'), { lat: 3, lon: 5 });
+
+  // Outward-sweeping ears + gracefully upward-curving 2-segment ivory horns!
+  for (const sx of [-1, 1]) {
+    rig.ell(sx * 0.31, hy + 0.08, hz - 0.04, 0.14, 0.055, 0.08, sx < 0 ? patchCol : hideCol, { lat: 4, lon: 6, ry: sx * 0.22 });
+    if (a.stage >= 1) {
+      const hBase = [sx * 0.16, hy + 0.2, hz - 0.04];
+      const hMid = [sx * 0.32, hy + 0.3, hz - 0.02];
+      const hTip = [sx * 0.28, hy + 0.46, hz + 0.08];
+      rig.limb(hBase, hMid, 0.05, 0.036, hornCol, { segs: 5 });
+      rig.limb(hMid, hTip, 0.036, 0.012, shadeRgb(hornCol, 0.88), { segs: 5 });
+    }
+  }
+  rig.eye(-0.2, hy + 0.04, hz + 0.15, 0.042);
+  rig.eye(0.2, hy + 0.04, hz + 0.15, 0.042);
+
+  // Hanging rope tail + swishing dark fluffy brush tuft!
+  const swish = Math.sin(time * 3.4 + a.x) * 0.18;
+  const tailMid = [swish * 0.45, 0.86, -0.86];
+  const tailTip = [swish, 0.52, -0.9];
+  rig.limb([0, 1.18, -0.78], tailMid, 0.042, 0.03, hideCol, { segs: 5 });
+  rig.limb(tailMid, tailTip, 0.03, 0.022, hideCol, { segs: 5 });
+  rig.ell(tailTip[0], tailTip[1] - 0.06, tailTip[2], 0.065, 0.12, 0.065, patchCol, { lat: 4, lon: 6 });
 }
 
 function appendSheep3D(mb, a, spec) {
-  const sc = a.stage >= 2 ? 1.22 : a.stage === 1 ? 1.0 : 0.65;
-  const woolCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const faceCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.32 : 0;
+  const sc = a.stage >= 2 ? 1.22 : a.stage === 1 ? 1.0 : 0.62;
+  const em = a.mutant ? 0.3 : 0;
   const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.1 : 0;
-  const fluffy = Boolean(a.readyProduct || a.stage >= 1);
+  const fullWool = Boolean(a.readyProduct || a.stage >= 1);
+  const wMul = a.readyProduct ? 1.2 : fullWool ? 1.02 : 0.76;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, e = em) => {
-    const p = rotPt(a.x, 0, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY, e);
-  };
-  box(-0.22, 0.26, 0.32 + stride, 0.14, 0.52, 0.14, faceCol, 0);
-  box(0.22, 0.26, 0.32 - stride, 0.14, 0.52, 0.14, faceCol, 0);
-  box(-0.22, 0.26, -0.32 - stride, 0.14, 0.52, 0.14, faceCol, 0);
-  box(0.22, 0.26, -0.32 + stride, 0.14, 0.52, 0.14, faceCol, 0);
-  // Fluffy multi-puff wool coat (extra thick when wool is ready to shear!)
-  const wMul = a.readyProduct ? 1.18 : fluffy ? 1.0 : 0.78;
-  box(0, 0.76, 0, 0.82 * wMul, 0.68 * wMul, 1.06 * wMul, woolCol);
-  if (fluffy) {
-    box(0, 0.94, 0.12, 0.66 * wMul, 0.45 * wMul, 0.76 * wMul, shadeRgb(woolCol, 1.04));
+  // Creamy natural lanolin fleece vs Golden Fleece Mutant!
+  const woolCol = a.mutant ? hexRgb('#fef08a') : hexRgb('#f5f0e4');
+  const woolShade = a.mutant ? hexRgb('#eab308') : hexRgb('#dfd6c2');
+  const faceCol = a.mutant ? hexRgb('#92400e') : hexRgb('#3b322c');
+  const hoofCol = hexRgb('#1f1a17');
+
+  const rig = makeAnimalRig(mb, a.x, 0, a.z, a.rotY, sc);
+  rig.shadow(0.46 * wMul, 0.64 * wMul);
+
+  // 4 slender dark ovine legs with delicate hooves
+  for (const [lx, lz, st] of [[-0.2, 0.3, stride], [0.2, 0.3, -stride], [-0.2, -0.3, -stride], [0.2, -0.3, stride]]) {
+    rig.limb([lx, 0.56, lz], [lx, 0.28, lz + st * 0.5], 0.072, 0.052, faceCol, { segs: 6 });
+    rig.limb([lx, 0.28, lz + st * 0.5], [lx, 0.05, lz + st], 0.05, 0.042, faceCol, { segs: 6 });
+    rig.limb([lx, 0.05, lz + st], [lx, 0.0, lz + st + 0.015], 0.046, 0.052, hoofCol, { segs: 5 });
   }
-  // Cute dark sheep head + wool crest
-  box(0, 0.86, 0.66, 0.4, 0.38, 0.44, faceCol, 0);
-  box(0, 1.06, 0.6, 0.36, 0.16, 0.32, woolCol);
-  box(-0.24, 0.92, 0.62, 0.16, 0.1, 0.14, faceCol, 0);
-  box(0.24, 0.92, 0.62, 0.16, 0.1, 0.14, faceCol, 0);
+
+  // Organic multi-puff Merino wool fleece cloud (10 overlapping smooth wool puffs!)
+  rig.ell(0, 0.76, 0.0, 0.4 * wMul, 0.35 * wMul, 0.54 * wMul, woolCol, { lat: 5, lon: 9, em, belly: woolShade });
+  const puffs = [
+    [0, 0.96, 0.18, 0.28, 0.22, 0.28], [0, 0.95, -0.18, 0.29, 0.23, 0.3],
+    [-0.26, 0.82, 0.16, 0.22, 0.23, 0.26], [0.26, 0.82, 0.16, 0.22, 0.23, 0.26],
+    [-0.26, 0.8, -0.18, 0.22, 0.23, 0.26], [0.26, 0.8, -0.18, 0.22, 0.23, 0.26],
+    [0, 0.76, 0.42, 0.28, 0.26, 0.22], [0, 0.74, -0.44, 0.26, 0.24, 0.22],
+  ];
+  for (const [px, py, pz, rx, ry, rz] of puffs) {
+    rig.ell(px * wMul, py, pz * wMul, rx * wMul, ry * wMul, rz * wMul, woolCol, { lat: 4, lon: 7, em, belly: woolShade });
+  }
+  // Cute stubby wool tail
+  rig.ell(0, 0.74, -0.58 * wMul, 0.1, 0.14, 0.1, woolCol, { lat: 3, lon: 6, em });
+
+  // Tapered smooth warm charcoal sheep face + fluffy wool crown cap + drooping ears!
+  const hy = 0.88;
+  const hz = 0.64;
+  rig.ell(0, hy, hz, 0.18, 0.18, 0.25, faceCol, { lat: 5, lon: 8 });
+  rig.ell(0, hy - 0.05, hz + 0.18, 0.115, 0.1, 0.13, shadeRgb(faceCol, 1.15), { lat: 4, lon: 7 });
+  rig.ell(0, hy + 0.17, hz - 0.04, 0.19, 0.12, 0.18, woolCol, { lat: 4, lon: 7, em }); // Fluffy wool forehead cap!
+  rig.ell(-0.22, hy + 0.04, hz - 0.04, 0.12, 0.048, 0.075, faceCol, { lat: 3, lon: 6, ry: -0.3, rxAng: 0.25 });
+  rig.ell(0.22, hy + 0.04, hz - 0.04, 0.12, 0.048, 0.075, faceCol, { lat: 3, lon: 6, ry: 0.3, rxAng: 0.25 });
+  rig.eye(-0.14, hy + 0.04, hz + 0.1, 0.033);
+  rig.eye(0.14, hy + 0.04, hz + 0.1, 0.033);
 }
 
 function appendGoat3D(mb, a, spec) {
-  const sc = a.stage >= 2 ? 1.22 : a.stage === 1 ? 1.0 : 0.65;
-  const bodyCol = hexRgb(a.mutant ? spec.mutantHex : spec.bodyHex);
-  const accCol = hexRgb(a.mutant ? spec.mutantAccent : spec.accentHex);
-  const em = a.mutant ? 0.3 : 0;
+  const sc = a.stage >= 2 ? 1.22 : a.stage === 1 ? 1.0 : 0.64;
+  const em = a.mutant ? 0.28 : 0;
   const stride = a.moveState === 'walk' ? Math.sin(a.walkPhase) * 0.12 : 0;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, e = em) => {
-    const p = rotPt(a.x, 0, a.z, lx * sc, ly * sc, lz * sc, a.rotY);
-    mb.addBox(p[0], p[1], p[2], sx * sc, sy * sc, sz * sc, col, a.rotY, e);
-  };
-  box(-0.2, 0.3, 0.34 + stride, 0.13, 0.6, 0.13, accCol, 0);
-  box(0.2, 0.3, 0.34 - stride, 0.13, 0.6, 0.13, accCol, 0);
-  box(-0.2, 0.3, -0.34 - stride, 0.13, 0.6, 0.13, accCol, 0);
-  box(0.2, 0.3, -0.34 + stride, 0.13, 0.6, 0.13, accCol, 0);
-  box(0, 0.78, 0, 0.58, 0.52, 1.04, bodyCol);
-  // Head + swept mountain horns + cute chin beard
-  box(0, 1.02, 0.62, 0.36, 0.36, 0.46, bodyCol);
-  box(0, 0.78, 0.78, 0.12, 0.18, 0.1, accCol); // Beard tuft
-  box(-0.14, 1.3, 0.54, 0.08, 0.32, 0.12, hexRgb('#cbd5e1'), 0);
-  box(0.14, 1.3, 0.54, 0.08, 0.32, 0.12, hexRgb('#cbd5e1'), 0);
-  box(0, 0.96, -0.54, 0.1, 0.2, 0.12, bodyCol);
+  // Authentic Alpine Mountain Goat cream-sand + dark chocolate dorsal stripe & stockings vs Arctic Snow Goat!
+  const coatCol = a.mutant ? hexRgb('#e0f2fe') : hexRgb('#dfd5c3');
+  const bellyCol = a.mutant ? hexRgb('#f8fafc') : hexRgb('#f2ece1');
+  const markCol = a.mutant ? hexRgb('#38bdf8') : hexRgb('#4e4138');
+  const hornCol = a.mutant ? hexRgb('#bae6fd') : hexRgb('#6e6258');
+  const hoofCol = hexRgb('#1f1a17');
+
+  const rig = makeAnimalRig(mb, a.x, 0, a.z, a.rotY, sc);
+  rig.shadow(0.38, 0.62);
+
+  // 4 agile slender legs with dark alpine lower stockings & hooves
+  for (const [lx, lz, st] of [[-0.19, 0.34, stride], [0.19, 0.34, -stride], [-0.2, -0.34, -stride], [0.2, -0.34, stride]]) {
+    rig.limb([lx, 0.66, lz], [lx, 0.34, lz + st * 0.5], 0.085, 0.055, coatCol, { segs: 6, em });
+    rig.limb([lx, 0.34, lz + st * 0.5], [lx, 0.06, lz + st], 0.052, 0.04, markCol, { segs: 6, em });
+    rig.limb([lx, 0.06, lz + st], [lx, 0.0, lz + st + 0.015], 0.045, 0.05, hoofCol, { segs: 5 });
+  }
+
+  // Lean athletic torso + subtle dark spine stripe + cheeky upturned goat tail
+  rig.ell(0, 0.78, 0.0, 0.3, 0.29, 0.54, coatCol, { lat: 5, lon: 9, em, belly: bellyCol });
+  rig.ell(0, 1.03, 0.0, 0.09, 0.06, 0.42, markCol, { lat: 3, lon: 6, em });
+  rig.limb([0, 0.88, -0.48], [0, 1.06, -0.62], 0.055, 0.028, markCol, { segs: 5, em });
+
+  // Upright slender neck + alert wedge goat head + signature chin goatee beard!
+  rig.limb([0, 0.84, 0.38], [0, 1.12, 0.58], 0.16, 0.125, coatCol, { segs: 6, em });
+  rig.ell(0, 1.16, 0.66, 0.16, 0.16, 0.24, coatCol, { lat: 5, lon: 8, em, belly: bellyCol });
+  rig.ell(0, 1.1, 0.84, 0.1, 0.095, 0.13, bellyCol, { lat: 4, lon: 7, em });
+  rig.limb([0, 1.03, 0.82], [0, 0.84, 0.86], 0.06, 0.015, markCol, { segs: 5 }); // Signature goatee beard!
+
+  // Horizontal alert ears + graceful 3-segment backward-arching ridged mountain horns!
+  for (const sx of [-1, 1]) {
+    rig.ell(sx * 0.22, 1.2, 0.58, 0.11, 0.042, 0.065, coatCol, { lat: 3, lon: 6, ry: sx * 0.25 });
+    const h0 = [sx * 0.08, 1.28, 0.58];
+    const h1 = [sx * 0.14, 1.46, 0.5];
+    const h2 = [sx * 0.18, 1.56, 0.34];
+    const h3 = [sx * 0.21, 1.54, 0.2];
+    rig.limb(h0, h1, 0.044, 0.036, hornCol, { segs: 5 });
+    rig.limb(h1, h2, 0.036, 0.025, shadeRgb(hornCol, 0.92), { segs: 5 });
+    rig.limb(h2, h3, 0.025, 0.01, shadeRgb(hornCol, 0.85), { segs: 5 });
+  }
+  rig.eye(-0.135, 1.19, 0.74, 0.033);
+  rig.eye(0.135, 1.19, 0.74, 0.033);
 }
 
 function appendBeehive3D(mb, a, spec, time) {
-  const hiveCol = hexRgb(a.mutant ? spec.mutantHex : '#eab308');
-  const woodCol = hexRgb('#854d0e');
+  const hiveCol = hexRgb(a.mutant ? spec.mutantHex : '#e6b13c');
+  const woodCol = hexRgb('#784516');
+  const roofCol = hexRgb('#5c3310');
   const ready = Boolean(a.readyProduct);
-  // Tiered wooden beehive box on stand
-  mb.addBox(a.x - 0.32, 0.22, a.z, 0.1, 0.44, 0.68, woodCol);
-  mb.addBox(a.x + 0.32, 0.22, a.z, 0.1, 0.44, 0.68, woodCol);
-  mb.addBox(a.x, 0.68, a.z, 0.86, 0.52, 0.86, hiveCol, 0, a.mutant ? 0.35 : 0);
-  mb.addBox(a.x, 1.15, a.z, 0.82, 0.42, 0.82, shadeRgb(hiveCol, 0.94), 0, a.mutant ? 0.35 : 0);
-  mb.addGableRoof(a.x, 1.36, a.z, 1.04, 0.35, 1.04, woodCol);
-  // Golden dripping honey beacon when ready!
+  mb.addContactShadow(a.x, 0.035, a.z, 0.65, 0.65, 0, 10, [0.1, 0.2, 0.1]);
+
+  // Slatted cedar Langstroth beehive on legs with entrance landing board & pitched tin/wood roof
+  mb.addBox(a.x - 0.34, 0.22, a.z, 0.1, 0.44, 0.68, woodCol);
+  mb.addBox(a.x + 0.34, 0.22, a.z, 0.1, 0.44, 0.68, woodCol);
+  mb.addBox(a.x, 0.44, a.z + 0.46, 0.72, 0.06, 0.2, woodCol); // Entrance landing board
+  mb.addBox(a.x, 0.68, a.z, 0.88, 0.44, 0.88, hiveCol, 0, a.mutant ? 0.32 : 0);
+  mb.addBox(a.x, 0.94, a.z, 0.92, 0.06, 0.92, woodCol); // Divider trim
+  mb.addBox(a.x, 1.16, a.z, 0.84, 0.38, 0.84, shadeRgb(hiveCol, 0.94), 0, a.mutant ? 0.32 : 0);
+  mb.addBox(a.x, 0.5, a.z + 0.45, 0.42, 0.08, 0.04, hexRgb('#1c1108')); // Dark hive entrance slot
+  mb.addGableRoof(a.x, 1.35, a.z, 1.06, 0.34, 1.06, roofCol);
+
+  // Glistening golden honeycomb drips at hive entrance when ready!
   if (ready) {
-    mb.addBox(a.x, 0.65, a.z + 0.45, 0.34, 0.24, 0.08, hexRgb('#facc15'), 0, 0.85);
+    mb.addEllipsoid(a.x, 0.52, a.z + 0.48, 0.14, 0.11, 0.06, 4, 7, hexRgb('#facc15'), 0, 0.85);
+    mb.addEllipsoid(a.x + 0.12, 0.44, a.z + 0.47, 0.07, 0.09, 0.05, 3, 6, hexRgb('#fde047'), 0, 0.85);
   }
-  // 4 animated orbiting golden 3D bees buzzing around the hive!
-  for (let i = 0; i < 4; i++) {
-    const ang = time * (2.6 + i * 0.45) + i * 1.57 + a.x;
-    const bx = a.x + Math.cos(ang) * (0.72 + (i % 2) * 0.24);
-    const by = 1.1 + Math.sin(ang * 2.0) * 0.35;
-    const bz = a.z + Math.sin(ang) * 0.72;
-    mb.addBox(bx, by, bz, 0.12, 0.1, 0.16, hexRgb('#facc15'), -ang, 0.45);
-    mb.addBox(bx, by + 0.07, bz, 0.22, 0.03, 0.08, hexRgb('#e0f2fe'), -ang, 0.3);
+
+  // 5 lifelike sculpted 3D striped honeybees buzzing in lively figure-8 orbits!
+  for (let i = 0; i < 5; i++) {
+    const ang = time * (2.4 + i * 0.38) + i * 1.25 + a.x;
+    const rad = 0.68 + (i % 2) * 0.28;
+    const bx = a.x + Math.cos(ang) * rad;
+    const by = 1.08 + Math.sin(ang * 2.1) * 0.32;
+    const bz = a.z + Math.sin(ang) * rad;
+    const dirY = -ang;
+    const flutter = Math.sin(time * 42 + i * 2) * 0.06;
+
+    // Striped yellow-amber abdomen + dark band + fuzzy thorax + 2 fluttering translucent wings!
+    mb.addEllipsoid(bx, by, bz, 0.065, 0.06, 0.1, hexRgb('#f59e0b'), dirY, 0.42);
+    mb.addEllipsoid(bx, by, bz, 0.068, 0.062, 0.036, hexRgb('#18181b'), dirY, 0.1);
+    const wL = rotPt(bx, by + 0.065, bz, -0.09, flutter, 0, dirY);
+    const wR = rotPt(bx, by + 0.065, bz, 0.09, flutter, 0, dirY);
+    mb.addEllipsoid(wL[0], wL[1], wL[2], 0.085, 0.015, 0.048, hexRgb('#e0f2fe'), dirY, 0.55);
+    mb.addEllipsoid(wR[0], wR[1], wR[2], 0.085, 0.015, 0.048, hexRgb('#e0f2fe'), dirY, 0.55);
   }
 }
 
@@ -652,24 +901,36 @@ function appendHerdDog3D(mb, time) {
   const dx = -Math.sin(ang) * 7.8;
   const dz = Math.cos(ang * 2) * 9.0;
   const rotY = Math.atan2(dx, dz);
-  const hop = Math.abs(Math.sin(time * 7.5)) * 0.12;
-  const black = hexRgb('#1e293b');
-  const white = hexRgb('#f8fafc');
-  const tan = hexRgb('#d97706');
+  const hop = Math.abs(Math.sin(time * 7.5)) * 0.1;
+  const stride = Math.sin(time * 10.5) * 0.15;
+  const black = hexRgb('#1f2630');
+  const white = hexRgb('#f5f7fa');
+  const tan = hexRgb('#c97a2b');
 
-  const box = (lx, ly, lz, sx, sy, sz, col) => {
-    const p = rotPt(rx, hop, rz, lx, ly, lz, rotY);
-    mb.addBox(p[0], p[1], p[2], sx, sy, sz, col, rotY);
-  };
-  box(-0.14, 0.18, 0.24, 0.1, 0.36, 0.1, white);
-  box(0.14, 0.18, 0.24, 0.1, 0.36, 0.1, white);
-  box(-0.14, 0.18, -0.24, 0.1, 0.36, 0.1, white);
-  box(0.14, 0.18, -0.24, 0.1, 0.36, 0.1, white);
-  box(0, 0.48, 0, 0.38, 0.34, 0.72, black);
-  box(0, 0.46, 0.28, 0.36, 0.28, 0.22, white); // White collie ruff!
-  box(0, 0.68, 0.44, 0.28, 0.26, 0.32, black);
-  box(0, 0.62, 0.62, 0.16, 0.12, 0.16, tan);
-  box(Math.sin(time * 12) * 0.1, 0.62, -0.44, 0.09, 0.24, 0.1, white);
+  const rig = makeAnimalRig(mb, rx, hop, rz, rotY, 1.0);
+  rig.shadow(0.32, 0.52);
+
+  // Articulated running Border Collie legs with snowy white paws!
+  for (const [lx, lz, st] of [[-0.14, 0.25, stride], [0.14, 0.25, -stride], [-0.14, -0.25, -stride], [0.14, -0.25, stride]]) {
+    rig.limb([lx, 0.44, lz], [lx, 0.22, lz + st * 0.5], 0.062, 0.044, black, { segs: 5 });
+    rig.limb([lx, 0.22, lz + st * 0.5], [lx, 0.02, lz + st], 0.044, 0.038, white, { segs: 5 });
+  }
+  // Sleek athletic canine torso + fluffy white collie chest ruff!
+  rig.ell(0, 0.48, 0, 0.21, 0.19, 0.42, black, { lat: 5, lon: 8, belly: white });
+  rig.ell(0, 0.5, 0.28, 0.2, 0.2, 0.18, white, { lat: 4, lon: 7 });
+  // Head, tapered collie muzzle, wet black nose, semi-pricked ears & sweeping white-tipped tail!
+  rig.ell(0, 0.68, 0.44, 0.15, 0.14, 0.18, black, { lat: 4, lon: 7 });
+  rig.ell(0, 0.64, 0.59, 0.085, 0.072, 0.13, white, { lat: 4, lon: 6 });
+  rig.ell(0, 0.66, 0.71, 0.036, 0.028, 0.026, hexRgb('#090d14'), { lat: 3, lon: 5 });
+  rig.ell(-0.11, 0.81, 0.4, 0.045, 0.09, 0.06, black, { lat: 3, lon: 5, ry: -0.2 });
+  rig.ell(0.11, 0.81, 0.4, 0.045, 0.09, 0.06, black, { lat: 3, lon: 5, ry: 0.2 });
+  rig.ell(-0.08, 0.67, 0.52, 0.04, 0.035, 0.05, tan, { lat: 3, lon: 5 });
+  rig.ell(0.08, 0.67, 0.52, 0.04, 0.035, 0.05, tan, { lat: 3, lon: 5 });
+  rig.eye(-0.11, 0.71, 0.53, 0.026);
+  rig.eye(0.11, 0.71, 0.53, 0.026);
+  const wag = Math.sin(time * 12) * 0.12;
+  rig.limb([0, 0.54, -0.38], [wag * 0.5, 0.62, -0.58], 0.052, 0.042, black, { segs: 5 });
+  rig.limb([wag * 0.5, 0.62, -0.58], [wag, 0.7, -0.74], 0.042, 0.02, white, { segs: 5 });
 }
 
 function appendWindmillBlades3D(mb, time) {

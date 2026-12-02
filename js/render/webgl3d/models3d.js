@@ -274,78 +274,94 @@ export function appendBoat3D(mb, { boatId = 'boat_wooden', x = 0, z = -4, headin
 }
 
 /**
- * Appends an adorable 3D Companion Pet (Tabby Cat / Shiba Inu / River Otter) beside the angler or on the boat!
+ * Appends a lifelike smooth-shaded 3D Companion Pet (Tabby Cat / Shiba Inu / River Otter) beside the angler or on the boat!
  */
 export function appendPet3D(mb, { petId = 'pet_shiba', x = 1.4, y = 0.94, z = 4.65, rotY = -0.35, time = 0, alertLevel = 0 }) {
   if (!petId || petId === 'pet_none') return;
-  const bounce = alertLevel > 0.2 ? Math.abs(Math.sin(time * 11)) * 0.24 * alertLevel : Math.sin(time * 2.8) * 0.02;
-  const wag = Math.sin(time * (alertLevel > 0.2 ? 16 : 5.5)) * 0.38;
+  const bounce = alertLevel > 0.2 ? Math.abs(Math.sin(time * 11)) * 0.22 * alertLevel : Math.sin(time * 2.8) * 0.015;
+  const wag = Math.sin(time * (alertLevel > 0.2 ? 16 : 5.5)) * 0.16;
   const py = y + bounce;
 
-  const box = (lx, ly, lz, sx, sy, sz, col, extraRot = 0, em = 0) => {
-    const p = rotPt(x, py, z, lx, ly, lz, rotY);
-    mb.addBox(p[0], p[1], p[2], sx, sy, sz, col, rotY + extraRot, em);
+  const pt = (lx, ly, lz) => rotPt(x, py, z, lx, ly, lz, rotY);
+  const ell = (lx, ly, lz, rx, ry, rz, col, opts = {}) => {
+    const p = pt(lx, ly, lz);
+    mb.addEllipsoid(p[0], p[1], p[2], rx, ry, rz, opts.lat ?? 5, opts.lon ?? 8, col, rotY + (opts.ry ?? 0), opts.em ?? 0, opts.rxAng ?? 0, opts.belly ?? null);
   };
-  const cyl = (lx, ly, lz, rb, rt, h, seg, col, em = 0) => {
-    const p = rotPt(x, py, z, lx, ly, lz, rotY);
-    mb.addCylinder(p[0], p[1], p[2], rb, rt, h, seg, col, em);
+  const limb = (p0, p1, r0, r1, col, segs = 6, em = 0) => {
+    mb.addLimb(pt(p0[0], p0[1], p0[2]), pt(p1[0], p1[1], p1[2]), r0, r1, segs, col, em);
+  };
+  const eye = (lx, ly, lz, r, irisCol = '#0b111b') => {
+    ell(lx, ly, lz, r, r, r, hexRgb(irisCol), { lat: 3, lon: 6 });
+    ell(lx + Math.sign(lx) * r * 0.2, ly + r * 0.3, lz - r * 0.65, r * 0.35, r * 0.35, r * 0.35, hexRgb('#ffffff'), { lat: 2, lon: 4, em: 0.85 });
   };
 
   if (petId === 'pet_cat') {
-    const fur = hexRgb('#ea9a3d');
-    const stripe = hexRgb('#b8621b');
+    const fur = hexRgb('#e8993e');
+    const stripe = hexRgb('#a85314');
     const cream = hexRgb('#fef3c7');
-    // Sitting cat body + white chest + paws
-    box(0, 0.24, 0, 0.32, 0.42, 0.42, fur);
-    box(0, 0.22, -0.18, 0.2, 0.28, 0.1, cream);
-    box(-0.1, 0.08, -0.22, 0.1, 0.14, 0.12, cream);
-    box(0.1, 0.08, -0.22, 0.1, 0.14, 0.12, cream);
-    // Collar + glowing golden bell!
-    box(0, 0.42, -0.06, 0.3, 0.06, 0.32, hexRgb('#ef4444'));
-    box(0, 0.39, -0.22, 0.08, 0.08, 0.08, hexRgb('#fde047'), 0, 0.55);
-    // Head + pointed ears + green eyes + wagging tail
-    box(0, 0.56, -0.1, 0.32, 0.28, 0.3, fur);
-    box(0, 0.68, -0.06, 0.24, 0.05, 0.2, stripe);
-    cyl(-0.11, 0.68, -0.08, 0.065, 0.01, 0.14, 4, fur);
-    cyl(0.11, 0.68, -0.08, 0.065, 0.01, 0.14, 4, fur);
-    box(-0.07, 0.58, -0.255, 0.05, 0.05, 0.02, hexRgb('#22c55e'), 0, 0.3);
-    box(0.07, 0.58, -0.255, 0.05, 0.05, 0.02, hexRgb('#22c55e'), 0, 0.3);
-    box(0, 0.52, -0.26, 0.05, 0.04, 0.03, hexRgb('#f472b6'));
-    box(wag * 0.25, 0.34, 0.32, 0.09, 0.42, 0.09, stripe, wag);
+    // Smooth seated feline haunches, arched back, white chest bib & tucked paws
+    ell(0, 0.24, 0.04, 0.18, 0.24, 0.23, fur, { belly: cream });
+    ell(0, 0.24, -0.11, 0.12, 0.17, 0.1, cream);
+    limb([-0.08, 0.28, -0.14], [-0.09, 0.04, -0.2], 0.055, 0.045, cream, 5);
+    limb([0.08, 0.28, -0.14], [0.09, 0.04, -0.2], 0.055, 0.045, cream, 5);
+    ell(-0.09, 0.04, -0.23, 0.055, 0.036, 0.07, cream, { lat: 3, lon: 6 });
+    ell(0.09, 0.04, -0.23, 0.055, 0.036, 0.07, cream, { lat: 3, lon: 6 });
+    // Red collar + golden bell
+    ell(0, 0.43, -0.06, 0.145, 0.035, 0.145, hexRgb('#dc2626'), { lat: 3, lon: 8 });
+    ell(0, 0.4, -0.2, 0.042, 0.042, 0.042, hexRgb('#fde047'), { lat: 3, lon: 6, em: 0.55 });
+    // Rounded feline head, tabby crown stripes, pink nose, pointed ears & curved tail!
+    ell(0, 0.57, -0.09, 0.17, 0.15, 0.16, fur, { belly: cream });
+    ell(0, 0.7, -0.07, 0.1, 0.035, 0.1, stripe, { lat: 3, lon: 6 });
+    ell(0, 0.52, -0.22, 0.085, 0.055, 0.06, cream, { lat: 3, lon: 6 });
+    ell(0, 0.535, -0.27, 0.028, 0.022, 0.022, hexRgb('#f472b6'), { lat: 3, lon: 5 });
+    limb([-0.1, 0.67, -0.08], [-0.14, 0.81, -0.08], 0.062, 0.012, fur, 5);
+    limb([0.1, 0.67, -0.08], [0.14, 0.81, -0.08], 0.062, 0.012, fur, 5);
+    eye(-0.075, 0.59, -0.23, 0.034, '#15803d');
+    eye(0.075, 0.59, -0.23, 0.034, '#15803d');
+    // Graceful S-curved wagging tabby tail
+    limb([0, 0.16, 0.22], [wag * 0.5, 0.36, 0.36], 0.048, 0.04, stripe, 5);
+    limb([wag * 0.5, 0.36, 0.36], [wag, 0.56, 0.3], 0.04, 0.028, fur, 5);
   } else if (petId === 'pet_otter') {
     const coat = hexRgb('#6e4e37');
-    const belly = hexRgb('#d6b99c');
-    // Sleek upright river otter!
-    cyl(0, 0.04, 0, 0.21, 0.16, 0.56, 7, coat);
-    box(0, 0.3, -0.14, 0.22, 0.36, 0.12, belly);
-    box(0, 0.66, -0.04, 0.28, 0.24, 0.3, coat);
-    box(0, 0.6, -0.18, 0.2, 0.12, 0.12, belly);
-    box(0, 0.64, -0.24, 0.07, 0.05, 0.04, hexRgb('#1e293b'));
-    box(-0.08, 0.68, -0.19, 0.045, 0.045, 0.02, hexRgb('#0f172a'));
-    box(0.08, 0.68, -0.19, 0.045, 0.045, 0.02, hexRgb('#0f172a'));
-    // Sleek otter tail + tiny flippers
-    box(wag * 0.2, 0.14, 0.36, 0.16, 0.12, 0.48, shadeRgb(coat, 0.88), wag);
-    box(-0.18, 0.06, -0.14, 0.12, 0.07, 0.18, shadeRgb(coat, 0.8));
-    box(0.18, 0.06, -0.14, 0.12, 0.07, 0.18, shadeRgb(coat, 0.8));
+    const belly = hexRgb('#dcc3a7');
+    // Sleek streamlined river otter body + silky cream chest + webbed paws
+    ell(0, 0.3, 0.02, 0.18, 0.3, 0.2, coat, { belly });
+    ell(0, 0.32, -0.1, 0.13, 0.22, 0.1, belly);
+    ell(-0.14, 0.05, -0.14, 0.075, 0.04, 0.11, shadeRgb(coat, 0.82), { lat: 3, lon: 6 });
+    ell(0.14, 0.05, -0.14, 0.075, 0.04, 0.11, shadeRgb(coat, 0.82), { lat: 3, lon: 6 });
+    // Smooth otter head, rounded ears, plump whiskered muzzle & tapered swimming tail
+    ell(0, 0.64, -0.05, 0.155, 0.13, 0.17, coat);
+    ell(0, 0.59, -0.18, 0.1, 0.065, 0.08, belly, { lat: 4, lon: 6 });
+    ell(0, 0.62, -0.24, 0.038, 0.028, 0.026, hexRgb('#1e293b'), { lat: 3, lon: 5 });
+    ell(-0.13, 0.72, -0.02, 0.042, 0.042, 0.035, shadeRgb(coat, 0.88), { lat: 3, lon: 5 });
+    ell(0.13, 0.72, -0.02, 0.042, 0.042, 0.035, shadeRgb(coat, 0.88), { lat: 3, lon: 5 });
+    eye(-0.078, 0.66, -0.19, 0.028);
+    eye(0.078, 0.66, -0.19, 0.028);
+    limb([0, 0.14, 0.18], [wag, 0.12, 0.64], 0.11, 0.028, shadeRgb(coat, 0.88), 6);
   } else {
-    // Shiba Inu Dog (golden orange coat, white chest/cheeks, red bandana, curled fluffy tail!)
-    const coat = hexRgb('#df8b36');
+    // Lifelike Shiba Inu Dog (plush fox-red coat, creamy urajiro cheeks/chest, red bandana, curled fluffy tail!)
+    const coat = hexRgb('#de8834');
     const cream = hexRgb('#fff7e6');
     const bandana = hexRgb('#dc2626');
-    box(0, 0.3, 0.04, 0.42, 0.46, 0.54, coat);
-    box(0, 0.28, -0.2, 0.28, 0.34, 0.14, cream);
-    box(-0.14, 0.12, -0.24, 0.12, 0.24, 0.13, cream);
-    box(0.14, 0.12, -0.24, 0.12, 0.24, 0.13, cream);
-    box(0, 0.48, -0.1, 0.4, 0.11, 0.38, bandana);
-    box(0, 0.68, -0.12, 0.38, 0.34, 0.38, coat);
-    box(0, 0.61, -0.32, 0.22, 0.16, 0.18, cream); // Cute Shiba snout!
-    box(0, 0.66, -0.41, 0.07, 0.055, 0.04, hexRgb('#1e293b')); // Nose
-    box(-0.1, 0.72, -0.315, 0.05, 0.05, 0.02, hexRgb('#111827'));
-    box(0.1, 0.72, -0.315, 0.05, 0.05, 0.02, hexRgb('#111827'));
-    // Pointed ears + curled fluffy wagging tail
-    cyl(-0.13, 0.83, -0.08, 0.08, 0.01, 0.18, 4, coat);
-    cyl(0.13, 0.83, -0.08, 0.08, 0.01, 0.18, 4, coat);
-    box(wag * 0.22, 0.56, 0.34, 0.16, 0.24, 0.22, cream, wag);
+    ell(0, 0.3, 0.04, 0.22, 0.26, 0.28, coat, { belly: cream });
+    ell(0, 0.3, -0.14, 0.16, 0.2, 0.12, cream);
+    limb([-0.12, 0.32, -0.16], [-0.12, 0.05, -0.22], 0.068, 0.052, cream, 6);
+    limb([0.12, 0.32, -0.16], [0.12, 0.05, -0.22], 0.068, 0.052, cream, 6);
+    ell(-0.12, 0.04, -0.25, 0.065, 0.04, 0.08, cream, { lat: 3, lon: 6 });
+    ell(0.12, 0.04, -0.25, 0.065, 0.04, 0.08, cream, { lat: 3, lon: 6 });
+    // Red neck bandana
+    ell(0, 0.49, -0.09, 0.2, 0.065, 0.19, bandana, { lat: 4, lon: 8 });
+    // Plump Shiba head, plush creamy cheeks, fox snout, wet black nose, pointed ears & curled sickle tail!
+    ell(0, 0.67, -0.11, 0.21, 0.18, 0.2, coat, { belly: cream });
+    ell(0, 0.61, -0.28, 0.11, 0.082, 0.12, cream, { lat: 4, lon: 7 });
+    ell(0, 0.64, -0.39, 0.038, 0.03, 0.028, hexRgb('#111827'), { lat: 3, lon: 5 });
+    limb([-0.12, 0.8, -0.09], [-0.17, 0.98, -0.11], 0.075, 0.015, coat, 5);
+    limb([0.12, 0.8, -0.09], [0.17, 0.98, -0.11], 0.075, 0.015, coat, 5);
+    eye(-0.095, 0.7, -0.28, 0.032);
+    eye(0.095, 0.7, -0.28, 0.032);
+    // Fluffy curled Shiba tail
+    limb([0, 0.36, 0.28], [wag * 0.6, 0.56, 0.4], 0.085, 0.072, coat, 6);
+    limb([wag * 0.6, 0.56, 0.4], [wag, 0.66, 0.26], 0.072, 0.048, cream, 6);
   }
 }
 
