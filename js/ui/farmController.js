@@ -37,6 +37,8 @@ import {
   getFarmMarketPrice,
   getFarmReadySummary,
   getFarmTotalStock,
+  getGardenBonuses,
+  getHouseBonuses,
   getUnlockedPlotCount,
   harvestAllCrops,
   harvestCrop,
@@ -178,18 +180,20 @@ export class FarmController {
       if (!btn) return;
       const target = btn.getAttribute('data-farm-jump');
       const spots = {
+        house:   { x: 0, z: -11.5, yaw: 0 },
         center:  { x: 0, z: -0.6 },
         coop:    { x: -7.0, z: -7.5 },
         pond:    { x: -7.0, z: 6.2 },
         pigsty:  { x: 7.0, z: -7.5 },
         pasture: { x: 6.8, z: 6.8 },
-        garden:  { x: 0, z: 2.0 },
+        garden:  { x: 0, z: 1.6, yaw: Math.PI },
         apiary:  { x: 0, z: -9.5 },
       };
       const p = spots[target];
       if (p) {
         this.player.targetX = p.x;
         this.player.targetZ = p.z;
+        if (Number.isFinite(p.yaw)) this.camera.targetYaw = p.yaw;
         this.onPlaySound?.('click');
       }
     });
@@ -599,13 +603,17 @@ export class FarmController {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const houseB = getHouseBonuses(farm);
+    const gardenB = getGardenBonuses(farm);
+    const houseSignY = houseB.level >= 4 ? 12.8 : houseB.level >= 3 ? 9.1 : houseB.level >= 2 ? 7.3 : 5.5;
     const signs = [
+      { x: 0, y: houseSignY, z: -22.0, text: `${houseB.level >= 4 ? '🏰' : '🏡'} ${houseB.tierName} (Cấp ${houseB.level})` },
       { x: -12.5, y: 3.1, z: -10.5, text: '🏠 Chuồng Gà' },
       { x: -12.5, y: 1.5, z: 6.5, text: '🦆 Ao Vịt' },
       { x: 12.5, y: 2.8, z: -10.5, text: '🐷 Chuồng Lợn' },
       { x: 15.0, y: 5.1, z: 4.6, text: '🐄 Đồng Cỏ & Nhà Kho' },
       { x: 0, y: 2.3, z: -13.2, text: '🐝 Vườn Ong & Xưởng VAC' },
-      { x: 0, y: 1.4, z: 6.4, text: '🌱 Vườn Trồng Trọt' },
+      { x: 0, y: gardenB.level >= 4 ? 5.9 : 2.6, z: 6.4, text: `🌱 ${gardenB.tierName} (${gardenB.plotCount} ô)` },
     ];
     for (const s of signs) {
       const sp = proj(s.x, s.y, s.z);
@@ -720,7 +728,9 @@ export class FarmController {
 
     if (this.el.coins) this.el.coins.textContent = `${fmt(save.coins)} xu`;
     if (this.el.meta) {
-      this.el.meta.textContent = `${seasonInfo.icon} Mùa ${seasonInfo.name} · ${farm.animals.length} vật nuôi · ${getUnlockedPlotCount(farm)} ô đất`;
+      const hb = getHouseBonuses(farm);
+      const gb = getGardenBonuses(farm);
+      this.el.meta.textContent = `${seasonInfo.icon} Mùa ${seasonInfo.name} · 🏡 ${hb.tierName} (Lv${hb.level}) · 🐾 ${farm.animals.length} thú · 🌱 ${gb.plotCount} ô`;
     }
     if (this.el.readyBadge) {
       this.el.readyBadge.textContent = summary.totalReady > 0 ? `🧺 ${summary.totalReady} sẵn sàng` : '✨ Trại đang lớn';
@@ -1012,7 +1022,7 @@ export class FarmController {
         const qty = (gold ? farm.goldInventory[item.id] : farm.inventory[item.id]) || 0;
         if (qty <= 0) continue;
         anyStock = true;
-        const unit = getFarmMarketPrice(item.id, season, gold);
+        const unit = getFarmMarketPrice(item.id, season, gold, farm);
         const hot = item.bestSeason === season;
         const row = document.createElement('div');
         row.className = 'farm-mini-row';
@@ -1154,23 +1164,32 @@ export class FarmController {
   }
 
   _renderTabUpgrades(body, save, farm) {
-    body.innerHTML = `<div class="farm-sec-title">🏗️ Nâng Cấp Công Trình 3D (Thay đổi kiến trúc thật!)</div>`;
+    body.innerHTML = `<div class="farm-sec-title">🏗️ Nâng Cấp Nhà Chính, Vườn & Chuồng 3D (Biến hình kiến trúc thật!)</div>`;
     for (const b of FARM_BUILDINGS) {
       const lv = farm.buildings[b.id] || 1;
       const maxed = lv >= b.maxLevel;
       const cost = maxed ? 0 : b.costs[lv];
+      const curTier = b.tierNames?.[lv - 1] || `Cấp ${lv}`;
+      const nextTier = maxed ? null : b.tierNames?.[lv] || `Cấp ${lv + 1}`;
+      const nextDesc = maxed ? (b.tierDescs?.[lv - 1] || b.desc) : (b.tierDescs?.[lv] || b.desc);
       const capNow = b.capacities[lv - 1];
       const capNext = maxed ? capNow : b.capacities[lv];
+      const subText =
+        b.id === 'house'
+          ? `Hiện tại: ${curTier}${maxed ? ' (Tối đa)' : ` → ${nextTier}`}`
+          : b.id === 'garden'
+          ? `Luống cây: ${capNow} ô${maxed ? ' (Nhà kính 16 ô)' : ` → ${capNext} ô (${nextTier})`}`
+          : `Sức chứa: ${capNow}${maxed ? ' (Tối đa)' : ` → ${capNext} (${nextTier})`}`;
       const card = document.createElement('div');
-      card.className = 'farm-item-card';
+      card.className = `farm-item-card ${b.id === 'house' || b.id === 'garden' ? 'is-highlight' : ''}`;
       card.innerHTML = `
         <div class="farm-item-top">
           <strong>${b.icon} ${b.name}</strong>
           <span class="farm-pill">Cấp ${lv}/${b.maxLevel}</span>
         </div>
-        <div class="farm-item-desc">${b.desc}</div>
+        <div class="farm-item-desc">${nextDesc}</div>
         <div class="farm-item-foot">
-          <span class="farm-sub">Sức chứa: ${capNow}${maxed ? ' (Tối đa)' : ` → ${capNext}`}</span>
+          <span class="farm-sub">${subText}</span>
           <button type="button" class="small-btn primary" ${maxed || save.coins < cost ? 'disabled' : ''}>${maxed ? '✓ Tối đa' : `Nâng cấp · ${fmt(cost)} xu`}</button>
         </div>
       `;
@@ -1178,7 +1197,21 @@ export class FarmController {
         const r = upgradeFarmBuilding(save, b.id);
         if (r.ok) {
           this.onPlaySound?.('build');
-          this.onToast?.(`🏗️ Đã nâng ${b.name} lên Cấp ${r.newLevel}! Kiến trúc 3D đã được mở rộng!`, 'gold', 3400);
+          const newTierName = b.tierNames?.[r.newLevel - 1] || `Cấp ${r.newLevel}`;
+          if (b.id === 'house') {
+            this.player.targetX = 0;
+            this.player.targetZ = -11.5;
+            this.camera.targetYaw = 0;
+            this.camera.targetDist = 20;
+            this.spawnFloater(0, 6.2, -19.5, `🏰 ${newTierName}!`, '#fde047');
+          } else if (b.id === 'garden') {
+            this.player.targetX = 0;
+            this.player.targetZ = 1.6;
+            this.camera.targetYaw = Math.PI;
+            this.camera.targetDist = 20;
+            this.spawnFloater(0, 2.8, 5.8, `🌱 ${newTierName}!`, '#86efac');
+          }
+          this.onToast?.(`🏗️ Đã xây xong ${newTierName} (${b.name} Cấp ${r.newLevel})! Hình ảnh 3D đã thay đổi!`, 'gold', 3800);
           this.onPersist?.();
           this.renderHud(true);
         } else this.onToast?.(r.reason, 'warn', 2400);

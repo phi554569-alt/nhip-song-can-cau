@@ -173,7 +173,7 @@ export function createDefaultFarmState() {
   const starterCow = createFarmAnimalInstance('cow', { stage: 1 });
 
   return {
-    buildings: { coop: 1, pigsty: 1, barn: 1, garden: 1, apiary: 1 },
+    buildings: { house: 1, coop: 1, pigsty: 1, barn: 1, garden: 1, apiary: 1 },
     automations: { auto_feeder: false, herd_dog: false, windmill: false },
     animals: [starterChicken, starterPig, starterCow],
     plots: starterPlots,
@@ -211,7 +211,7 @@ export function ensureFarmState(save) {
     return save.farm;
   }
   const f = save.farm;
-  if (!f.buildings) f.buildings = { coop: 1, pigsty: 1, barn: 1, garden: 1, apiary: 1 };
+  if (!f.buildings) f.buildings = { house: 1, coop: 1, pigsty: 1, barn: 1, garden: 1, apiary: 1 };
   for (const b of FARM_BUILDINGS) {
     if (!Number.isFinite(f.buildings[b.id]) || f.buildings[b.id] < 1) f.buildings[b.id] = 1;
   }
@@ -228,6 +228,12 @@ export function ensureFarmState(save) {
       watered: Boolean(existing[idx]?.watered),
       cutsLeft: existing[idx]?.cutsLeft || 0,
     }));
+  } else {
+    // Keep plot coordinates synced cleanly when layout upgrades
+    for (let i = 0; i < FARM_PLOT_COORDS.length; i++) {
+      f.plots[i].x = FARM_PLOT_COORDS[i].x;
+      f.plots[i].z = FARM_PLOT_COORDS[i].z;
+    }
   }
   if (!f.seeds || typeof f.seeds !== 'object') f.seeds = {};
   if (!f.inventory || typeof f.inventory !== 'object') f.inventory = {};
@@ -240,9 +246,35 @@ export function ensureFarmState(save) {
   return f;
 }
 
+export function getHouseBonuses(farm) {
+  const lv = clamp(farm?.buildings?.house || 1, 1, 4);
+  const spec = FARM_BUILDING_BY_ID.house;
+  return {
+    level: lv,
+    tierName: spec?.tierNames?.[lv - 1] || 'Nhà Gỗ Mộc',
+    sellBonus: [0, 0.12, 0.25, 0.4][lv - 1],
+    affectionMult: [1.0, 1.1, 1.2, 1.35][lv - 1],
+    goldBonus: [0, 0, 0.1, 0.2][lv - 1],
+    mutantBonus: lv >= 4 ? 0.1 : 0,
+  };
+}
+
+export function getGardenBonuses(farm) {
+  const lv = clamp(farm?.buildings?.garden || 1, 1, 4);
+  const spec = FARM_BUILDING_BY_ID.garden;
+  return {
+    level: lv,
+    tierName: spec?.tierNames?.[lv - 1] || 'Luống Đất Mộc',
+    plotCount: spec?.capacities?.[lv - 1] || 4,
+    growMult: [1.0, 1.12, 1.25, 1.45][lv - 1],
+    autoWater: lv >= 3,
+    goldBonus: lv >= 4 ? 0.2 : lv >= 3 ? 0.08 : 0,
+    winterImmune: lv >= 4,
+  };
+}
+
 export function getUnlockedPlotCount(farm) {
-  const lv = clamp(farm?.buildings?.garden || 1, 1, 3);
-  return FARM_BUILDING_BY_ID.garden.capacities[lv - 1] || 4;
+  return getGardenBonuses(farm).plotCount;
 }
 
 export function getBuildingCapacity(farm, buildingId) {
@@ -262,12 +294,13 @@ export function getBuildingOccupancy(farm, buildingId) {
   return n;
 }
 
-export function getFarmMarketPrice(itemId, season = 'spring', goldStar = false) {
+export function getFarmMarketPrice(itemId, season = 'spring', goldStar = false, farm = null) {
   const item = FARM_ALL_ITEMS_BY_ID[itemId];
   if (!item) return 20;
   const base = item.basePrice || item.sellPrice || 25;
   const seasonMult = item.bestSeason === season ? 1.3 : 1.0;
-  return Math.round(base * seasonMult * (goldStar ? 2.5 : 1.0));
+  const houseMult = 1 + (farm ? getHouseBonuses(farm).sellBonus : 0);
+  return Math.round(base * seasonMult * houseMult * (goldStar ? 2.5 : 1.0));
 }
 
 export function getFarmTotalStock(farm, itemId) {
@@ -340,8 +373,17 @@ export function tickFarm(save, dt, { weather = 'clear', season = 'spring', cosmi
 
   const isRain = weather === 'rain' || weather === 'storm';
   const windmillMult = farm.automations.windmill ? 1.3 : 1.0;
-  const seasonCropMult = season === 'spring' ? 1.15 : season === 'summer' ? 1.1 : season === 'winter' ? 0.88 : 1.0;
-  const unlockedPlots = getUnlockedPlotCount(farm);
+  const houseBonus = getHouseBonuses(farm);
+  const gardenBonus = getGardenBonuses(farm);
+  const seasonCropMult =
+    season === 'spring'
+      ? 1.15
+      : season === 'summer'
+      ? 1.1
+      : season === 'winter'
+      ? gardenBonus.winterImmune ? 1.08 : 0.88
+      : 1.0;
+  const unlockedPlots = gardenBonus.plotCount;
 
   // Count blooming strawberries for Apiary synergy!
   let strawberryBoost = 1.0;
@@ -349,13 +391,13 @@ export function tickFarm(save, dt, { weather = 'clear', season = 'spring', cosmi
     const p = farm.plots[i];
     if (!p) continue;
     if (p.cropId) {
-      if (isRain) p.watered = true;
+      if (isRain || gardenBonus.autoWater) p.watered = true;
       const crop = FARM_CROP_BY_ID[p.cropId];
       if (crop) {
         if (p.cropId === 'crop_strawberry' && p.growthSec >= crop.growSec * 0.45) {
           strawberryBoost = 1.5;
         }
-        const rate = (p.watered ? 1.0 : 0.35) * windmillMult * seasonCropMult * (crop.bestSeason === season ? 1.18 : 1.0);
+        const rate = (p.watered ? 1.0 : 0.35) * windmillMult * gardenBonus.growMult * seasonCropMult * (crop.bestSeason === season ? 1.18 : 1.0);
         p.growthSec = Math.min(crop.growSec, p.growthSec + stepSec * rate);
       }
     }
@@ -406,7 +448,7 @@ export function tickFarm(save, dt, { weather = 'clear', season = 'spring', cosmi
       if (a.produceTimer >= spec.produceSec) {
         a.produceTimer = 0;
         const goldChance = clamp(
-          0.08 + (a.affection / 100) * 0.34 + (a.stage >= 2 ? 0.22 : 0) + (a.fishFeedBoostSec > 0 ? 0.3 : 0) + (a.mutant ? 0.45 : 0) + (cosmicEvent !== 'none' ? 0.2 : 0),
+          0.08 + (a.affection / 100) * 0.34 + (a.stage >= 2 ? 0.22 : 0) + (a.fishFeedBoostSec > 0 ? 0.3 : 0) + (a.mutant ? 0.45 : 0) + (cosmicEvent !== 'none' ? 0.2 : 0) + houseBonus.goldBonus,
           0,
           0.95
         );
@@ -513,7 +555,7 @@ export function buyFarmAnimal(save, speciesId, { cosmicEvent = 'none' } = {}) {
     return { ok: false, reason: `Cần ${spec.buyCost.toLocaleString('vi-VN')} xu để mua ${spec.name}.` };
   }
   save.coins -= spec.buyCost;
-  const mutantChance = cosmicEvent !== 'none' ? 0.25 : 0.08;
+  const mutantChance = clamp((cosmicEvent !== 'none' ? 0.25 : 0.08) + getHouseBonuses(farm).mutantBonus, 0.08, 0.6);
   const isMutant = Math.random() < mutantChance;
   const animal = createFarmAnimalInstance(speciesId, { stage: 0, mutant: isMutant });
   farm.animals.push(animal);
@@ -573,9 +615,10 @@ export function petFarmAnimal(save, animalUid) {
     return { ok: false, reason: 'Bé vừa được vuốt ve xong, rất vui vẻ rồi ❤️!' };
   }
   animal.lastPetAt = now;
-  animal.affection = clamp(animal.affection + 14, 0, 100);
+  const affGain = Math.round(14 * getHouseBonuses(farm).affectionMult);
+  animal.affection = clamp(animal.affection + affGain, 0, 100);
   grantExperience(save, 6);
-  return { ok: true, animal };
+  return { ok: true, animal, affGain };
 }
 
 export function collectFarmAnimal(save, animalUid) {
@@ -631,7 +674,7 @@ export function breedFarmAnimal(save, animalUid, { cosmicEvent = 'none' } = {}) 
   }
   save.coins -= breedCost;
   parent.affection = Math.max(20, parent.affection - 30);
-  const mutantChance = clamp(0.16 + (parent.mutant ? 0.35 : 0) + (parent.stage >= 2 ? 0.14 : 0) + (cosmicEvent !== 'none' ? 0.25 : 0), 0.16, 0.8);
+  const mutantChance = clamp(0.16 + (parent.mutant ? 0.35 : 0) + (parent.stage >= 2 ? 0.14 : 0) + (cosmicEvent !== 'none' ? 0.25 : 0) + getHouseBonuses(farm).mutantBonus, 0.16, 0.85);
   const isMutant = Math.random() < mutantChance;
   const baby = createFarmAnimalInstance(spec.id, { stage: 0, mutant: isMutant });
   farm.animals.push(baby);
@@ -713,8 +756,10 @@ export function harvestCrop(save, plotIdx) {
   if (!crop || plot.growthSec < crop.growSec) return { ok: false, reason: 'Cây chưa chín!' };
 
   const windmillBonus = farm.automations.windmill && Math.random() < 0.35 ? 1 : 0;
+  const gardenBonus = getGardenBonuses(farm);
+  const houseBonus = getHouseBonuses(farm);
   const qty = crop.yieldQty + windmillBonus;
-  const goldStar = Math.random() < (farm.automations.windmill ? 0.22 : 0.12);
+  const goldStar = Math.random() < clamp((farm.automations.windmill ? 0.22 : 0.12) + gardenBonus.goldBonus + houseBonus.goldBonus * 0.5, 0, 0.85);
   addFarmStock(farm, crop.id, qty, goldStar);
   farm.stats.totalHarvested += qty;
   grantExperience(save, 12);
@@ -722,7 +767,7 @@ export function harvestCrop(save, plotIdx) {
   plot.cutsLeft = (plot.cutsLeft || 1) - 1;
   if (plot.cutsLeft > 0) {
     plot.growthSec = crop.growSec * 0.35; // Regrows quickly from 35%!
-    plot.watered = false;
+    plot.watered = gardenBonus.autoWater;
   } else {
     plot.cropId = null;
     plot.growthSec = 0;
@@ -829,7 +874,7 @@ export function sellFarmItem(save, itemId, { goldStar = false, qty = null, seaso
   const have = bucket[itemId] || 0;
   if (have <= 0) return { ok: false, reason: 'Không có hàng trong kho.' };
   const sellQty = qty ? Math.min(have, qty) : have;
-  const unitPrice = getFarmMarketPrice(itemId, season, goldStar);
+  const unitPrice = getFarmMarketPrice(itemId, season, goldStar, farm);
   const total = unitPrice * sellQty;
   bucket[itemId] = have - sellQty;
   save.coins = (save.coins || 0) + total;

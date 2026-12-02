@@ -14,14 +14,16 @@ export const FARM_PEN_BOUNDS = Object.freeze({
   apiary:  { minX: -5.8,  maxX: 5.8,   minZ: -15.5, maxZ: -10.5, centerX: 0.0,   centerZ: -13.2, label: 'Vườn Ong & Xưởng VAC' },
 });
 
-// 12 raised 3D crop plot world coordinates (center-front sunny terrace)
+// 16 raised 3D crop plot world coordinates (4x4 sunlit terraced garden: Lv1=4, Lv2=8, Lv3=12, Lv4=16)
 export const FARM_PLOT_COORDS = Object.freeze([
   // Tier 1 (Lv 1: 4 plots)
-  { x: -4.2, z: 3.4 }, { x: -1.4, z: 3.4 }, { x: 1.4, z: 3.4 }, { x: 4.2, z: 3.4 },
+  { x: -4.2, z: 3.1 }, { x: -1.4, z: 3.1 }, { x: 1.4, z: 3.1 }, { x: 4.2, z: 3.1 },
   // Tier 2 (Lv 2: +4 plots = 8 plots)
-  { x: -4.2, z: 6.4 }, { x: -1.4, z: 6.4 }, { x: 1.4, z: 6.4 }, { x: 4.2, z: 6.4 },
+  { x: -4.2, z: 5.8 }, { x: -1.4, z: 5.8 }, { x: 1.4, z: 5.8 }, { x: 4.2, z: 5.8 },
   // Tier 3 (Lv 3: +4 plots = 12 plots)
-  { x: -4.2, z: 9.4 }, { x: -1.4, z: 9.4 }, { x: 1.4, z: 9.4 }, { x: 4.2, z: 9.4 },
+  { x: -4.2, z: 8.5 }, { x: -1.4, z: 8.5 }, { x: 1.4, z: 8.5 }, { x: 4.2, z: 8.5 },
+  // Tier 4 (Lv 4: +4 plots = 16 plots inside Grand Glass Conservatory!)
+  { x: -4.2, z: 11.2 }, { x: -1.4, z: 11.2 }, { x: 1.4, z: 11.2 }, { x: 4.2, z: 11.2 },
 ]);
 
 export const FARM_ANIMALS = Object.freeze([
@@ -414,12 +416,45 @@ export const FARM_RECIPE_BY_ID = Object.freeze(Object.fromEntries(FARM_RECIPES.m
 
 export const FARM_BUILDINGS = Object.freeze([
   {
+    id: 'house',
+    name: 'Nhà Chính Nông Trại',
+    icon: '🏡',
+    maxLevel: 4,
+    costs: [0, 2600, 6400, 14500],
+    capacities: [1, 2, 3, 4],
+    tierNames: ['Nhà Gỗ Mộc', 'Nhà Vườn Mái Ngói Đỏ', 'Biệt Thự 2 Tầng Ban Công', 'Dinh Thự Trang Trại Hoàng Gia'],
+    tierDescs: [
+      'Nhà gỗ mộc 1 tầng giản dị ban đầu.',
+      'Mở rộng tường kem mái ngói đỏ, hiên gỗ, ống khói & bồn hoa · +12% giá bán nông sản!',
+      'Dựng Biệt Thự 2 tầng ban công trắng, cửa mái & Đài Phun Nước 3D · +25% giá bán, +10% ★!',
+      'Dinh Thự Hoàng Gia 2 cánh, Tháp Đồng Hồ đỉnh vàng, đèn dây lấp lánh & Đài Phun 2 tầng · +40% giá bán, +20% ★, +10% Đột biến!',
+    ],
+    desc: 'Nâng cấp kiến trúc 3D từ Nhà Gỗ → Nhà Vườn → Biệt Thự 2 Tầng → Dinh Thự Hoàng Gia! Tăng mạnh giá bán nông sản & tỷ lệ Sao Vàng ★.',
+  },
+  {
+    id: 'garden',
+    name: 'Vườn Trồng Trọt',
+    icon: '🌱🪴',
+    maxLevel: 4,
+    costs: [0, 1600, 3800, 8500],
+    capacities: [4, 8, 12, 16],
+    tierNames: ['Luống Đất Mộc', 'Vườn Hàng Rào & Giếng Đá', 'Vườn Tưới Phun Tự Động', 'Đại Vườn Nhà Kính Hoàng Gia'],
+    tierDescs: [
+      '4 ô đất viền gỗ mộc cơ bản.',
+      '8 ô đất viền đá-gỗ, cổng vòm hoa hồng, hàng rào trắng & Giếng Đá 3D · +12% mọc nhanh!',
+      '12 ô đất + giàn dây leo đèn lồng + Vòi Phun Nước 3D tự tưới ẩm 100% · +25% mọc nhanh!',
+      '16 ô đất trong Nhà Kính Vòm Hoàng Gia 3D · Tự tưới 100%, +45% mọc nhanh, +20% ★ & kháng lạnh mùa Đông!',
+    ],
+    desc: 'Mở rộng từ 4 → 8 → 12 → 16 ô đất 3D, xây Giếng Đá, Vòi Tưới Phun tự động & Nhà Kính Vòm Hoàng Gia!',
+  },
+  {
     id: 'coop',
     name: 'Chuồng Gà & Ao Vịt',
     icon: '🏠🐔',
     maxLevel: 3,
     costs: [0, 1800, 4200],
     capacities: [4, 8, 12],
+    tierNames: ['Chuồng Gà Mộc', 'Chuồng Mái Ngói Đôi', 'Trang Trại Gia Cầm Đèn Lồng'],
     desc: 'Chứa Gà Ta & Vịt Cỏ. Lên cấp mở rộng sức chứa & nâng mái ngói đỏ 3D!',
   },
   {
@@ -429,6 +464,7 @@ export const FARM_BUILDINGS = Object.freeze([
     maxLevel: 3,
     costs: [0, 2400, 5200],
     capacities: [2, 4, 6],
+    tierNames: ['Chuồng Lợn Gỗ', 'Chuồng Bùn Lớn & Kho Rơm', 'Khu Săn Nấm Truffle VIP'],
     desc: 'Chứa Lợn Hồng ủi đất tìm Nấm Truffle. Lên cấp mở rộng mái che & vũng bùn!',
   },
   {
@@ -438,16 +474,8 @@ export const FARM_BUILDINGS = Object.freeze([
     maxLevel: 3,
     costs: [0, 3200, 7400],
     capacities: [3, 6, 9],
+    tierNames: ['Nhà Kho Đỏ Nhỏ', 'Đại Nhà Kho 2 Tầng', 'Nhà Kho Đỏ & Tháp Silo 3D'],
     desc: 'Nhà kho đỏ & đồng cỏ lớn chứa Bò Sữa, Cừu, Dê. Lên cấp dựng thêm Tháp Silo 3D!',
-  },
-  {
-    id: 'garden',
-    name: 'Vườn Trồng Trọt',
-    icon: '🌱🪴',
-    maxLevel: 3,
-    costs: [0, 1600, 3800],
-    capacities: [4, 8, 12],
-    desc: 'Mở rộng số luống đất trồng 3D từ 4 → 8 → 12 ô ngay giữa sân nông trại!',
   },
   {
     id: 'apiary',
@@ -456,6 +484,7 @@ export const FARM_BUILDINGS = Object.freeze([
     maxLevel: 3,
     costs: [0, 2200, 5000],
     capacities: [1, 2, 4],
+    tierNames: ['Xưởng Mộc', 'Vườn Hoa & 2 Thùng Ong', 'Đại Xưởng Mật Ong 4 Thùng'],
     desc: 'Mở rộng số Thùng Ong Mật (1 → 2 → 4) & tăng +15%/cấp tốc độ Xưởng chế biến!',
   },
 ]);

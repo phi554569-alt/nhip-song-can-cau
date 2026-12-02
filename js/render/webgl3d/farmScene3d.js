@@ -134,7 +134,7 @@ function addOrchardTree(mb, x, z, scale, trunkCol, leafCol, fruitCol = null) {
 export function getFarmStaticSignature(farm, season = 'spring') {
   const b = farm?.buildings || {};
   const a = farm?.automations || {};
-  return `${season}|c${b.coop || 1}|p${b.pigsty || 1}|b${b.barn || 1}|g${b.garden || 1}|a${b.apiary || 1}|w${a.windmill ? 1 : 0}|f${a.auto_feeder ? 1 : 0}`;
+  return `${season}|h${b.house || 1}|c${b.coop || 1}|p${b.pigsty || 1}|b${b.barn || 1}|g${b.garden || 1}|a${b.apiary || 1}|w${a.windmill ? 1 : 0}|f${a.auto_feeder ? 1 : 0}`;
 }
 
 /**
@@ -192,22 +192,150 @@ export function buildFarmStaticMesh(farm, season = 'spring') {
   const windowGlow = hexRgb('#fde68a');
 
   // -------------------------------------------------------------------------
-  // 2) FARMHOUSE (North Center: x = 0, z = -22)
+  // 2) PROGRESSIVE 4-TIER 3D MAIN FARMHOUSE (North Center: x = 0, z = -22)
+  //    Lv 1: Rustic Timber Cottage
+  //    Lv 2: Red-Tiled Country Farmhouse + Veranda + Flower Boxes + Chimney
+  //    Lv 3: 2-Story Country Villa + Balcony + 3 Dormers + Courtyard Stone Fountain
+  //    Lv 4: Grand Royal Farm Manor + Twin Wings + 4-Column Portico + Clock Spire + Fairy Lights + Marble Fountain
   // -------------------------------------------------------------------------
-  mb.addBox(0, 0.25, -22, 9.2, 0.5, 6.8, hexRgb('#7b8794')); // Stone foundation
-  mb.addBox(0, 2.3, -22, 8.4, 3.6, 5.8, creamWall); // Timber farmhouse walls
-  mb.addGableRoof(0, 4.1, -22, 9.4, 2.7, 6.8, roofTerra);
-  // Porch deck + support posts + steps
-  mb.addBox(0, 0.35, -18.2, 6.2, 0.25, 2.2, woodMid);
-  mb.addBox(-2.6, 1.85, -17.3, 0.22, 2.9, 0.22, whiteTrim);
-  mb.addBox(2.6, 1.85, -17.3, 0.22, 2.9, 0.22, whiteTrim);
-  mb.addBox(0, 3.3, -18.1, 6.5, 0.22, 2.4, roofTerra);
-  // Front wooden door & warm glowing windows
-  mb.addBox(0, 1.6, -19.05, 1.35, 2.35, 0.14, woodDark);
-  mb.addBox(-2.35, 2.3, -19.05, 1.35, 1.15, 0.14, windowGlow, 0, 0.65);
-  mb.addBox(2.35, 2.3, -19.05, 1.35, 1.15, 0.14, windowGlow, 0, 0.65);
-  // Brick chimney
-  mb.addBox(2.6, 5.4, -22.8, 0.95, 2.4, 0.95, hexRgb('#8f4638'));
+  const houseLv = b.house || 1;
+  const stoneBase = hexRgb('#7b8794');
+  const marbleCol = hexRgb('#e2e8f0');
+  const slateRoof = hexRgb('#374151');
+  const royalRoof = hexRgb('#881337');
+  const goldTrim = hexRgb('#f59e0b');
+  const roseCol = hexRgb('#f43f5e');
+  const bushCol = pal.treeLeaf;
+
+  if (houseLv === 1) {
+    // Lv 1: Cozy Single-Story Rustic Timber Cottage
+    mb.addBox(0, 0.2, -22, 6.8, 0.4, 5.2, stoneBase);
+    mb.addBox(0, 1.75, -22, 6.2, 2.7, 4.5, woodMid);
+    mb.addGableRoof(0, 3.1, -22, 7.0, 1.9, 5.3, woodDark);
+    mb.addBox(0, 0.22, -19.2, 2.2, 0.24, 1.0, woodLight); // Simple wooden front step
+    mb.addBox(0, 1.35, -19.72, 1.15, 1.95, 0.12, woodDark); // Door
+    mb.addBox(-1.85, 1.85, -19.72, 1.0, 0.95, 0.12, windowGlow, 0, 0.6);
+    mb.addBox(1.85, 1.85, -19.72, 1.0, 0.95, 0.12, windowGlow, 0, 0.6);
+  } else if (houseLv === 2) {
+    // Lv 2: Red-Tiled Country Farmhouse with Veranda, Flower Boxes & Brick Chimney
+    mb.addBox(0, 0.25, -22, 9.2, 0.5, 6.8, stoneBase);
+    mb.addBox(0, 2.3, -22, 8.6, 3.6, 5.8, creamWall);
+    // Dark corner timber posts
+    for (const cx of [-4.25, 4.25]) {
+      for (const cz of [-24.85, -19.15]) mb.addBox(cx, 2.3, cz, 0.28, 3.65, 0.28, woodDark);
+    }
+    mb.addGableRoof(0, 4.1, -22, 9.6, 2.7, 6.8, roofTerra);
+    // Full front veranda + white railing posts + porch roof
+    mb.addBox(0, 0.36, -18.1, 7.0, 0.28, 2.4, woodMid);
+    for (const px of [-3.1, -1.3, 1.3, 3.1]) {
+      mb.addBox(px, 1.85, -17.1, 0.22, 2.9, 0.22, whiteTrim);
+    }
+    mb.addBox(-2.2, 1.05, -17.1, 1.9, 0.12, 0.12, whiteTrim);
+    mb.addBox(2.2, 1.05, -17.1, 1.9, 0.12, 0.12, whiteTrim);
+    mb.addBox(0, 3.3, -18.0, 7.4, 0.24, 2.6, roofTerra);
+    // Door, warm glowing windows & blooming window flower boxes!
+    mb.addBox(0, 1.6, -19.06, 1.4, 2.35, 0.14, woodDark);
+    for (const wx of [-2.45, 2.45]) {
+      mb.addBox(wx, 2.32, -19.06, 1.4, 1.15, 0.14, windowGlow, 0, 0.68);
+      mb.addBox(wx, 1.62, -18.92, 1.52, 0.24, 0.32, woodDark);
+      mb.addEllipsoid(wx - 0.35, 1.82, -18.9, 0.24, 0.16, 0.18, roseCol, 0, 0.12);
+      mb.addEllipsoid(wx + 0.35, 1.82, -18.9, 0.24, 0.16, 0.18, hexRgb('#facc15'), 0, 0.12);
+    }
+    mb.addBox(2.7, 5.5, -22.8, 1.0, 2.5, 1.0, hexRgb('#8f4638'));
+    mb.addBox(2.7, 6.82, -22.8, 1.18, 0.18, 1.18, stoneBase);
+  } else if (houseLv === 3) {
+    // Lv 3: Stately 2-Story Country Villa with White Balcony, 3 Roof Dormers & Courtyard Wishing Fountain!
+    mb.addBox(0, 0.28, -22, 10.6, 0.56, 7.4, stoneBase);
+    mb.addBox(0, 1.9, -22, 9.8, 2.7, 6.4, hexRgb('#cbd5e1')); // Dressed stone ground story
+    mb.addBox(0, 4.45, -22, 10.0, 2.4, 6.6, creamWall); // Crisp ivory upper story
+    mb.addBox(0, 3.25, -22, 10.25, 0.22, 6.85, whiteTrim); // Story trim belt
+    mb.addGableRoof(0, 5.65, -22, 11.0, 2.9, 7.6, slateRoof);
+    // 3 charming roof dormers across upper slope!
+    for (const dx of [-3.0, 0, 3.0]) {
+      mb.addBox(dx, 6.6, -19.2, 1.35, 1.15, 1.2, creamWall);
+      mb.addGableRoof(dx, 7.18, -19.2, 1.65, 0.65, 1.5, slateRoof);
+      mb.addBox(dx, 6.58, -18.58, 0.85, 0.78, 0.1, windowGlow, 0, 0.78);
+    }
+    // 2nd-floor wrap-around white balustrade balcony + ground portico
+    mb.addBox(0, 3.28, -17.9, 8.8, 0.24, 2.1, whiteTrim);
+    mb.addBox(0, 4.12, -16.95, 8.8, 0.14, 0.14, whiteTrim);
+    for (let bx = -4.2; bx <= 4.2; bx += 1.4) {
+      mb.addBox(bx, 3.72, -16.95, 0.14, 0.78, 0.14, whiteTrim);
+    }
+    for (const cx of [-4.0, -1.6, 1.6, 4.0]) {
+      mb.addCylinder(cx, 0.35, -17.0, 0.18, 0.16, 2.9, 8, whiteTrim);
+    }
+    mb.addBox(0, 0.36, -17.9, 8.8, 0.28, 2.2, stoneBase);
+    // Grand double oak doors + 2 floors of glowing windows + twin ornamental cypresses
+    mb.addBox(0, 1.68, -18.76, 1.9, 2.5, 0.16, woodDark);
+    for (const wx of [-2.9, 2.9]) {
+      mb.addBox(wx, 1.95, -18.76, 1.45, 1.25, 0.14, windowGlow, 0, 0.7);
+      mb.addBox(wx, 4.55, -18.66, 1.45, 1.25, 0.14, windowGlow, 0, 0.75);
+    }
+    mb.addBox(0, 4.55, -18.66, 1.6, 1.55, 0.14, windowGlow, 0, 0.75);
+    mb.addBox(3.4, 7.2, -23.0, 1.05, 2.8, 1.05, hexRgb('#8f4638'));
+    for (const tx of [-5.8, 5.8]) {
+      mb.addCylinder(tx, 0, -18.2, 0.35, 0.3, 0.55, 7, stoneBase);
+      mb.addCylinder(tx, 0.5, -18.2, 0.65, 0.08, 3.1, 7, bushCol);
+    }
+    // Courtyard Stone Wishing Fountain at (0, 0, -5.8)!
+    mb.addCylinder(0, 0.04, -5.8, 1.65, 1.55, 0.48, 12, stoneBase);
+    mb.addCylinder(0, 0.45, -5.8, 1.38, 1.38, 0.08, 12, pal.water, 0.32);
+    mb.addCylinder(0, 0.48, -5.8, 0.32, 0.24, 1.15, 8, marbleCol);
+    mb.addCylinder(0, 1.58, -5.8, 0.75, 0.65, 0.18, 10, marbleCol);
+  } else {
+    // Lv 4: Grand Royal Farm Manor — Twin Wing Pavilions, 4-Column Portico, Clock Cupola Spire, Fairy Lights & 2-Tier Marble Fountain!
+    mb.addBox(0, 0.34, -22, 18.6, 0.68, 8.6, marbleCol);
+    // Central 2-story grand hall
+    mb.addBox(0, 3.6, -22, 10.6, 6.0, 7.2, hexRgb('#faf4e8'));
+    mb.addBox(0, 3.65, -22, 10.9, 0.26, 7.45, goldTrim, 0, 0.25);
+    mb.addGableRoof(0, 6.6, -22, 11.4, 3.0, 8.0, royalRoof);
+    // Twin stately side wing pavilions (West & East)!
+    for (const sx of [-7.4, 7.4]) {
+      mb.addBox(sx, 2.7, -21.4, 4.4, 4.4, 5.8, hexRgb('#f5efe0'));
+      mb.addPyramidRoof(sx, 4.9, -21.4, 5.1, 2.4, 6.5, royalRoof);
+      mb.addCylinder(sx, 7.25, -21.4, 0.14, 0.02, 0.75, 6, goldTrim, 0.65); // Golden wing finials!
+      mb.addBox(sx, 2.1, -18.46, 1.6, 1.65, 0.14, windowGlow, 0, 0.8);
+      mb.addBox(sx, 4.15, -18.46, 1.4, 1.2, 0.14, windowGlow, 0, 0.8);
+    }
+    // Central Clock & Bell Cupola Spire with gilded golden dome!
+    mb.addBox(0, 9.5, -22, 2.6, 2.2, 2.6, whiteTrim);
+    mb.addCylinder(0, 10.6, -22, 1.48, 0.12, 1.85, 8, goldTrim, 0.45);
+    mb.addEllipsoid(0, 9.6, -20.66, 0.68, 0.68, 0.12, 5, 10, windowGlow, 0, 0.92); // Glowing clock dial!
+    // Grand 4-column classical portico + gilded pediment crest
+    mb.addBox(0, 0.42, -17.3, 8.2, 0.34, 2.8, marbleCol);
+    for (const cx of [-3.3, -1.2, 1.2, 3.3]) {
+      mb.addCylinder(cx, 0.56, -16.4, 0.28, 0.24, 5.6, 8, whiteTrim);
+    }
+    mb.addBox(0, 6.22, -17.2, 8.4, 0.36, 2.8, whiteTrim);
+    mb.addGableRoof(0, 6.4, -17.2, 8.6, 1.65, 3.0, royalRoof);
+    mb.addEllipsoid(0, 7.1, -15.65, 0.48, 0.48, 0.12, 4, 8, goldTrim, 0, 0.85); // Royal gold emblem!
+    // Grand double arched entrance & two rows of illuminated windows
+    mb.addBox(0, 2.0, -18.35, 2.3, 3.1, 0.18, hexRgb('#5c2d16'));
+    mb.addBox(0, 5.0, -18.35, 2.2, 1.65, 0.16, windowGlow, 0, 0.82);
+    for (const wx of [-3.4, 3.4]) {
+      mb.addBox(wx, 2.2, -18.35, 1.5, 1.6, 0.15, windowGlow, 0, 0.8);
+      mb.addBox(wx, 5.0, -18.35, 1.5, 1.4, 0.15, windowGlow, 0, 0.8);
+    }
+    // Festive warm fairy lights draping across manor facade + manicured rose hedges!
+    for (let i = -8; i <= 8; i++) {
+      const fx = i * 1.1;
+      const sag = Math.abs(Math.sin(i * 0.7)) * 0.32;
+      mb.addEllipsoid(fx, 4.95 - sag, -16.1, 0.11, 0.11, 0.11, i % 2 === 0 ? windowGlow : hexRgb('#fb923c'), 0, 0.95);
+    }
+    for (const hx of [-6.8, -4.6, 4.6, 6.8]) {
+      mb.addBox(hx, 0.45, -16.2, 1.8, 0.75, 0.8, bushCol);
+      mb.addEllipsoid(hx - 0.4, 0.88, -16.2, 0.22, 0.18, 0.22, roseCol, 0, 0.18);
+      mb.addEllipsoid(hx + 0.4, 0.88, -16.2, 0.22, 0.18, 0.22, hexRgb('#fbbf24'), 0, 0.18);
+    }
+    // Royal 2-Tier Marble Courtyard Fountain at (0, 0, -5.8)!
+    mb.addCylinder(0, 0.04, -5.8, 2.05, 1.95, 0.56, 14, marbleCol);
+    mb.addCylinder(0, 0.52, -5.8, 1.75, 1.75, 0.08, 14, pal.water, 0.42);
+    mb.addCylinder(0, 0.56, -5.8, 0.4, 0.3, 1.25, 10, marbleCol);
+    mb.addCylinder(0, 1.75, -5.8, 1.05, 0.92, 0.22, 12, marbleCol);
+    mb.addCylinder(0, 1.95, -5.8, 0.86, 0.86, 0.06, 12, pal.water, 0.45);
+    mb.addCylinder(0, 1.98, -5.8, 0.22, 0.14, 0.85, 8, goldTrim, 0.4);
+  }
 
   // -------------------------------------------------------------------------
   // 3) WEST-NORTH: CHICKEN COOP (Lv 1 -> Lv 3, x = -17.5..-7.5, z = -12.5..-3.5)
@@ -309,27 +437,114 @@ export function buildFarmStaticMesh(farm, season = 'spring') {
   }
 
   // -------------------------------------------------------------------------
-  // 7) CENTER-SOUTH: 12 RAISED 3D GARDEN BEDS (Lv 1 = 4, Lv 2 = 8, Lv 3 = 12)
+  // 7) PROGRESSIVE 4-TIER 3D GARDEN TERRACE (Center-South: 4 -> 8 -> 12 -> 16 plots!)
+  //    Lv 1: 4 rustic wood beds + water barrel
+  //    Lv 2: 8 stone-cedar beds + white picket fence + floral rose arbor + 3D Stone Wishing Well
+  //    Lv 3: 12 beds + timber vine pergolas + lanterns + 3 automated 3D Water Sprinklers
+  //    Lv 4: 16 beds inside Grand Glass Botanical Conservatory Pavilion + golden fairy lights & urns!
   // -------------------------------------------------------------------------
+  const gardenLv = b.garden || 1;
   const unlockedPlots = getUnlockedPlotCount(farm);
+  const bedBorderCol = gardenLv >= 4 ? marbleCol : gardenLv >= 2 ? stoneBase : woodMid;
+  const bedTrimCol = gardenLv >= 4 ? goldTrim : woodMid;
+
   for (let i = 0; i < FARM_PLOT_COORDS.length; i++) {
     const p = FARM_PLOT_COORDS[i];
     const isUnlocked = i < unlockedPlots;
     if (isUnlocked) {
-      // Wooden raised garden frame
-      mb.addBox(p.x, 0.13, p.z - 0.98, 2.2, 0.26, 0.14, woodMid);
-      mb.addBox(p.x, 0.13, p.z + 0.98, 2.2, 0.26, 0.14, woodMid);
-      mb.addBox(p.x - 1.03, 0.13, p.z, 0.14, 0.26, 2.0, woodMid);
-      mb.addBox(p.x + 1.03, 0.13, p.z, 0.14, 0.26, 2.0, woodMid);
+      mb.addBox(p.x, 0.14, p.z - 0.98, 2.2, 0.28, 0.15, bedBorderCol);
+      mb.addBox(p.x, 0.14, p.z + 0.98, 2.2, 0.28, 0.15, bedBorderCol);
+      mb.addBox(p.x - 1.03, 0.14, p.z, 0.15, 0.28, 2.0, bedBorderCol);
+      mb.addBox(p.x + 1.03, 0.14, p.z, 0.15, 0.28, 2.0, bedBorderCol);
+      if (gardenLv >= 2) {
+        // Decorative corner planter caps
+        for (const [cx, cz] of [[-1.03, -0.98], [1.03, -0.98], [-1.03, 0.98], [1.03, 0.98]]) {
+          mb.addBox(p.x + cx, 0.3, p.z + cz, 0.2, 0.08, 0.2, bedTrimCol);
+        }
+      }
     } else {
-      // Locked meadow plot marker stake
       mb.addBox(p.x, 0.04, p.z, 1.9, 0.04, 1.7, shadeRgb(pal.grassAlt, 0.92));
       mb.addBox(p.x, 0.35, p.z, 0.12, 0.7, 0.12, woodDark);
     }
   }
-  // Garden watering well / barrel
-  mb.addCylinder(-6.2, 0, 4.2, 0.45, 0.48, 0.82, 8, woodDark);
-  mb.addCylinder(-6.2, 0.78, 4.2, 0.38, 0.38, 0.06, 8, pal.water, 0.1);
+
+  if (gardenLv === 1) {
+    // Lv 1: Simple rustic water barrel
+    mb.addCylinder(-6.2, 0, 4.2, 0.45, 0.48, 0.82, 8, woodDark);
+    mb.addCylinder(-6.2, 0.78, 4.2, 0.38, 0.38, 0.06, 8, pal.water, 0.1);
+  } else {
+    // Lv 2+: White garden picket border, stepping-stone aisle, Floral Rose Arbor & 3D Stone Wishing Well!
+    const maxZ = gardenLv >= 4 ? 12.6 : gardenLv >= 3 ? 9.9 : 7.2;
+    addFenceRect(mb, -5.7, 5.7, 1.85, maxZ, 'north', whiteTrim, whiteTrim);
+    // Stepping-stone pathway down central garden aisle
+    for (let sz = 2.4; sz <= maxZ - 0.6; sz += 1.35) {
+      mb.addCylinder(0, 0.03, sz, 0.48, 0.46, 0.05, 8, stoneBase);
+    }
+    // Floral rose-covered garden entrance arbor at (0, 0, 1.85)
+    mb.addBox(-1.25, 1.45, 1.85, 0.18, 2.9, 0.18, whiteTrim);
+    mb.addBox(1.25, 1.45, 1.85, 0.18, 2.9, 0.18, whiteTrim);
+    mb.addBox(0, 2.9, 1.85, 2.85, 0.2, 0.32, whiteTrim);
+    for (let rx = -1.1; rx <= 1.1; rx += 0.55) {
+      mb.addEllipsoid(rx, 3.08, 1.85, 0.3, 0.2, 0.24, bushCol);
+      mb.addEllipsoid(rx + 0.12, 3.16, 1.98, 0.12, 0.12, 0.12, roseCol, 0, 0.2);
+    }
+    // Classic 3D Stone Wishing Well with pitched cedar roof on west garden edge!
+    mb.addCylinder(-6.6, 0, 5.0, 0.78, 0.75, 0.92, 10, stoneBase);
+    mb.addCylinder(-6.6, 0.82, 5.0, 0.62, 0.62, 0.06, 10, pal.water, 0.22);
+    mb.addBox(-7.15, 1.55, 5.0, 0.14, 1.5, 0.14, woodDark);
+    mb.addBox(-6.05, 1.55, 5.0, 0.14, 1.5, 0.14, woodDark);
+    mb.addGableRoof(-6.6, 2.3, 5.0, 1.75, 0.72, 1.5, roofTerra);
+  }
+
+  if (gardenLv === 3) {
+    // Lv 3: Twin Ornamental Timber Vine Pergolas + Hanging Garden Lanterns + 3 Sprinkler Posts!
+    for (const pz of [4.45, 7.15, 9.85]) {
+      mb.addBox(-5.6, 1.5, pz, 0.18, 3.0, 0.18, woodMid);
+      mb.addBox(5.6, 1.5, pz, 0.18, 3.0, 0.18, woodMid);
+      mb.addBox(0, 2.95, pz, 11.4, 0.18, 0.24, woodMid);
+      mb.addBox(-2.8, 2.65, pz, 0.28, 0.32, 0.28, windowGlow, 0, 0.85);
+      mb.addBox(2.8, 2.65, pz, 0.28, 0.32, 0.28, windowGlow, 0, 0.85);
+    }
+    for (const sx of [-2.8, 0, 2.8]) {
+      mb.addCylinder(sx, 0.04, 5.8, 0.12, 0.09, 0.65, 6, hexRgb('#94a3b8'));
+    }
+  }
+
+  if (gardenLv >= 4) {
+    // Lv 4: Grand Botanical Glass Conservatory Pavilion arching over ALL 16 plots!
+    const glassCol = hexRgb('#bae6fd');
+    const ribZs = [2.0, 4.6, 7.2, 9.8, 12.4];
+    for (const rz of ribZs) {
+      // Stately white ironwork side columns + curved conservatory roof rafters
+      mb.addBox(-5.65, 1.8, rz, 0.2, 3.6, 0.2, whiteTrim);
+      mb.addBox(5.65, 1.8, rz, 0.2, 3.6, 0.2, whiteTrim);
+      mb.addLimb([-5.65, 3.55, rz], [0, 5.45, rz], 0.11, 0.11, 6, whiteTrim);
+      mb.addLimb([5.65, 3.55, rz], [0, 5.45, rz], 0.11, 0.11, 6, whiteTrim);
+    }
+    // Longitudinal ridge beam + sunlit crystalline sky-blue glass skylight ribbons!
+    mb.addBox(0, 5.45, 7.2, 0.24, 0.24, 10.6, whiteTrim);
+    mb.addBox(-5.65, 3.55, 7.2, 0.2, 0.2, 10.6, whiteTrim);
+    mb.addBox(5.65, 3.55, 7.2, 0.2, 0.2, 10.6, whiteTrim);
+    // Crisp glass skylight panels along the ridge (open sunlit sides so all 16 crops shine clearly!)
+    mb.addQuad([-2.4, 4.65, 2.0], [-2.4, 4.65, 12.4], [0, 5.45, 12.4], [0, 5.45, 2.0], glassCol, 0.42);
+    mb.addQuad([0, 5.45, 2.0], [0, 5.45, 12.4], [2.4, 4.65, 12.4], [2.4, 4.65, 2.0], glassCol, 0.42);
+    // Golden ridge crest finial + glowing fairy bulbs along conservatory eaves + 4 classical rose urns!
+    mb.addCylinder(0, 5.55, 2.0, 0.14, 0.02, 0.72, 6, goldTrim, 0.75);
+    mb.addCylinder(0, 5.55, 12.4, 0.14, 0.02, 0.72, 6, goldTrim, 0.75);
+    for (let z = 2.6; z <= 11.8; z += 1.55) {
+      mb.addEllipsoid(-5.5, 3.35, z, 0.11, 0.11, 0.11, windowGlow, 0, 0.95);
+      mb.addEllipsoid(5.5, 3.35, z, 0.11, 0.11, 0.11, windowGlow, 0, 0.95);
+    }
+    for (const [ux, uz] of [[-5.6, 1.8], [5.6, 1.8], [-5.6, 12.6], [5.6, 12.6]]) {
+      mb.addCylinder(ux, 0.04, uz, 0.36, 0.46, 0.68, 8, marbleCol);
+      mb.addEllipsoid(ux, 0.88, uz, 0.42, 0.28, 0.42, bushCol);
+      mb.addEllipsoid(ux, 1.05, uz, 0.24, 0.18, 0.24, roseCol, 0, 0.25);
+    }
+    // 4 Golden Sprinkler posts inside the conservatory
+    for (const [sx, sz] of [[-2.8, 4.45], [2.8, 4.45], [-2.8, 9.85], [2.8, 9.85]]) {
+      mb.addCylinder(sx, 0.04, sz, 0.13, 0.09, 0.7, 6, goldTrim, 0.25);
+    }
+  }
 
   // -------------------------------------------------------------------------
   // 8) CENTER-NORTH COURTYARD: APIARY & VAC PROCESSING SHED
@@ -838,12 +1053,16 @@ function appendBeehive3D(mb, a, spec, time) {
 }
 
 // ============================================================================
-// DYNAMIC 3D CROP PLOT BUILDER (12 RAISED SOIL BEDS)
+// DYNAMIC 3D CROP PLOT BUILDER (16 RAISED SOIL BEDS WITH SCULPTED LIFELIKE CROPS!)
 // ============================================================================
 function appendCropPlot3D(mb, plot, unlocked, time) {
   if (!unlocked) return;
-  const soilCol = plot.watered ? hexRgb('#4e3422') : hexRgb('#876240');
-  mb.addBox(plot.x, 0.12, plot.z, 1.92, 0.18, 1.82, soilCol);
+  const soilCol = plot.watered ? hexRgb('#4a3120') : hexRgb('#876240');
+  const furrowCol = plot.watered ? hexRgb('#3b2517') : hexRgb('#735234');
+  mb.addBox(plot.x, 0.13, plot.z, 1.94, 0.2, 1.84, soilCol);
+  // Subtle raised tilled soil furrows for realistic garden texture
+  mb.addBox(plot.x, 0.24, plot.z - 0.44, 1.72, 0.06, 0.36, furrowCol);
+  mb.addBox(plot.x, 0.24, plot.z + 0.44, 1.72, 0.06, 0.36, furrowCol);
 
   if (!plot.cropId) return;
   const crop = FARM_CROP_BY_ID[plot.cropId];
@@ -851,45 +1070,109 @@ function appendCropPlot3D(mb, plot, unlocked, time) {
 
   const pct = Math.min(1, (plot.growthSec || 0) / Math.max(1, crop.growSec));
   const ripe = pct >= 1;
-  const sway = Math.sin(time * 2.2 + plot.x * 1.1 + plot.z) * 0.05 * pct;
+  const sway = Math.sin(time * 2.2 + plot.x * 1.1 + plot.z) * 0.06 * pct;
   const leafCol = hexRgb(crop.leafHex);
   const fruitCol = hexRgb(crop.colorHex);
-  const em = ripe ? 0.38 : 0;
+  const em = ripe ? 0.34 : 0;
 
-  // 4 lush plant clusters per raised bed!
+  // 4 sculpted organic plant clusters per raised bed!
   for (const [ox, oz] of [[-0.48, -0.44], [0.48, -0.44], [-0.48, 0.44], [0.48, 0.44]]) {
     const px = plot.x + ox;
     const pz = plot.z + oz;
-    if (pct < 0.25) {
-      // Fresh green sprout
-      mb.addBox(px, 0.32, pz, 0.14, 0.22, 0.14, hexRgb('#4ade80'));
+    if (pct < 0.22) {
+      // Tender twin green cotyledon sprout
+      mb.addLimb([px, 0.24, pz], [px, 0.42, pz], 0.03, 0.02, 4, hexRgb('#4ade80'));
+      mb.addEllipsoid(px - 0.08, 0.42, pz, 0.08, 0.03, 0.045, 3, 5, hexRgb('#4ade80'));
+      mb.addEllipsoid(px + 0.08, 0.42, pz, 0.08, 0.03, 0.045, 3, 5, hexRgb('#4ade80'));
     } else if (crop.id === 'crop_wheat') {
-      const h = 0.35 + pct * 0.72;
-      mb.addBox(px + sway, 0.2 + h * 0.5, pz, 0.22, h, 0.22, mixRgb(leafCol, fruitCol, pct), 0, em * 0.6);
-      if (pct >= 0.7) {
-        mb.addBox(px + sway * 1.4, 0.25 + h, pz, 0.28, 0.26, 0.28, fruitCol, 0.4, em);
+      const h = 0.38 + pct * 0.78;
+      const stalkCol = mixRgb(leafCol, fruitCol, pct * 0.85);
+      // 3 gracefully arching golden wheat stalks + plump grain heads!
+      for (const [dx, dz] of [[-0.1, -0.06], [0.1, 0.04], [0, 0.08]]) {
+        const tx = px + dx + sway * 1.3;
+        const tz = pz + dz;
+        mb.addLimb([px + dx * 0.5, 0.24, pz + dz * 0.5], [tx, 0.24 + h, tz], 0.035, 0.02, 5, stalkCol, em * 0.4);
+        if (pct >= 0.65) {
+          mb.addEllipsoid(tx + sway * 0.5, 0.26 + h, tz, 0.07, 0.17, 0.07, 4, 6, fruitCol, 0.3, em, 0.25);
+        }
       }
     } else if (crop.id === 'crop_corn') {
-      const h = 0.45 + pct * 1.05;
-      mb.addCylinder(px + sway, 0.2, pz, 0.1, 0.08, h, 5, leafCol);
-      mb.addBox(px + sway, 0.2 + h * 0.55, pz, 0.45, 0.1, 0.12, leafCol, 0.5);
-      if (pct >= 0.65) {
-        mb.addCylinder(px + sway + 0.14, 0.2 + h * 0.48, pz, 0.09, 0.06, 0.34, 6, fruitCol, em);
+      const h = 0.48 + pct * 1.12;
+      mb.addLimb([px, 0.24, pz], [px + sway, 0.24 + h, pz], 0.075, 0.045, 6, leafCol);
+      // Sweeping corn side blades
+      mb.addLimb([px + sway * 0.4, 0.24 + h * 0.45, pz], [px + sway * 0.4 - 0.32, 0.24 + h * 0.58, pz + 0.14], 0.05, 0.012, 4, leafCol);
+      mb.addLimb([px + sway * 0.5, 0.24 + h * 0.62, pz], [px + sway * 0.5 + 0.32, 0.24 + h * 0.74, pz - 0.12], 0.05, 0.012, 4, leafCol);
+      if (pct >= 0.62) {
+        // Plump golden corn cob + silky golden tassel on top!
+        mb.addEllipsoid(px + sway * 0.6 + 0.12, 0.24 + h * 0.56, pz + 0.06, 0.085, 0.2, 0.085, 4, 7, fruitCol, 0, em, -0.2);
+        mb.addEllipsoid(px + sway, 0.32 + h, pz, 0.09, 0.14, 0.09, hexRgb('#fde047'), 0, em * 0.6);
       }
     } else if (crop.id === 'crop_grass') {
-      const h = 0.3 + pct * 0.78;
-      mb.addBox(px + sway, 0.2 + h * 0.5, pz, 0.46, h, 0.44, mixRgb(leafCol, fruitCol, pct * 0.6), 0.35, em * 0.4);
-    } else if (crop.id === 'crop_carrot') {
-      const h = 0.24 + pct * 0.42;
-      mb.addCylinder(px, 0.22, pz, 0.18 * pct + 0.06, 0.08, 0.22 * pct + 0.06, 6, fruitCol, em);
-      mb.addBox(px + sway, 0.32 + h * 0.5, pz, 0.32, h, 0.32, leafCol, 0.6);
-    } else if (crop.id === 'crop_strawberry') {
-      const s = 0.28 + pct * 0.26;
-      mb.addBox(px, 0.2 + s * 0.5, pz, s * 1.5, s, s * 1.5, leafCol);
-      if (pct >= 0.55) {
-        mb.addBox(px + 0.18, 0.28 + s * 0.6, pz + 0.14, 0.16, 0.16, 0.16, fruitCol, 0, em);
-        mb.addBox(px - 0.16, 0.28 + s * 0.5, pz - 0.12, 0.15, 0.15, 0.15, fruitCol, 0, em);
+      const h = 0.34 + pct * 0.82;
+      const gCol = mixRgb(leafCol, fruitCol, pct * 0.55);
+      // Lush outward-fanning elephant grass blades!
+      for (const [dx, dz] of [[-0.22, -0.18], [0.22, -0.16], [-0.2, 0.2], [0.2, 0.18], [0, 0]]) {
+        mb.addLimb([px, 0.24, pz], [px + dx + sway, 0.24 + h * (dx === 0 ? 1.05 : 0.88), pz + dz], 0.065, 0.015, 4, gCol, em * 0.35);
       }
+    } else if (crop.id === 'crop_carrot') {
+      const h = 0.24 + pct * 0.44;
+      // Plump orange carrot shoulder peeking out of soil + feathery arching fern stems!
+      mb.addEllipsoid(px, 0.27, pz, 0.14 * pct + 0.04, 0.12 * pct + 0.04, 0.14 * pct + 0.04, fruitCol, 0, em);
+      for (const [dx, dz] of [[-0.18, -0.12], [0.18, -0.1], [0, 0.18]]) {
+        mb.addLimb([px, 0.3, pz], [px + dx + sway, 0.32 + h, pz + dz], 0.04, 0.014, 4, leafCol);
+        mb.addEllipsoid(px + dx + sway, 0.32 + h, pz + dz, 0.09, 0.055, 0.09, shadeRgb(leafCol, 1.1), 0, 0);
+      }
+    } else if (crop.id === 'crop_strawberry') {
+      const s = 0.2 + pct * 0.2;
+      // Rounded multi-puff green berry bush studded with glossy crimson strawberries & white blossoms!
+      mb.addEllipsoid(px, 0.3 + s * 0.7, pz, s * 1.15, s * 0.8, s * 1.15, leafCol, 0, 0, 0, shadeRgb(leafCol, 0.8));
+      mb.addEllipsoid(px + 0.12, 0.34 + s * 0.85, pz - 0.08, s * 0.75, s * 0.65, s * 0.75, shadeRgb(leafCol, 1.12));
+      if (pct >= 0.5) {
+        mb.addEllipsoid(px + 0.22, 0.32 + s * 0.55, pz + 0.16, 0.09, 0.11, 0.09, fruitCol, 0, em);
+        mb.addEllipsoid(px - 0.2, 0.32 + s * 0.5, pz + 0.14, 0.085, 0.1, 0.085, fruitCol, 0, em);
+        mb.addEllipsoid(px, 0.38 + s * 0.95, pz - 0.16, 0.07, 0.07, 0.07, hexRgb('#ffffff'), 0, 0.25);
+      }
+    }
+  }
+}
+
+function appendGardenSprinklers3D(mb, gardenLv, time) {
+  if (gardenLv < 3) return;
+  const spots = gardenLv >= 4
+    ? [[-2.8, 4.45], [2.8, 4.45], [-2.8, 9.85], [2.8, 9.85]]
+    : [[-2.8, 5.8], [0, 5.8], [2.8, 5.8]];
+  const dropCol = hexRgb('#7dd3fc');
+  const armCol = gardenLv >= 4 ? hexRgb('#f59e0b') : hexRgb('#cbd5e1');
+  for (let sIdx = 0; sIdx < spots.length; sIdx++) {
+    const [sx, sz] = spots[sIdx];
+    const spin = time * 3.4 + sIdx * 1.1;
+    // Rotating metallic sprinkler head
+    mb.addBox(sx, 0.76, sz, 0.5, 0.06, 0.06, armCol, spin);
+    // Shimmering parabolic 3D water spray droplets!
+    for (let arm = 0; arm < 2; arm++) {
+      const a = spin + arm * Math.PI;
+      for (let d = 1; d <= 3; d++) {
+        const phase = ((time * 2.4 + d * 0.33 + sIdx * 0.2) % 1);
+        const rad = 0.22 + phase * 1.35;
+        const dy = 0.78 + Math.sin(phase * Math.PI) * 0.65 - phase * 0.35;
+        mb.addEllipsoid(sx + Math.cos(a) * rad, Math.max(0.28, dy), sz + Math.sin(a) * rad, 0.065, 0.065, 0.065, dropCol, 0, 0.65);
+      }
+    }
+  }
+}
+
+function appendCourtyardFountainJets3D(mb, houseLv, time) {
+  if (houseLv < 3) return;
+  const topY = houseLv >= 4 ? 2.85 : 1.78;
+  const jetCol = hexRgb('#bae6fd');
+  // Sparkling central rising crown + 6 arching water ribbons splashing into basin!
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + time * 0.35;
+    for (let k = 0; k < 3; k++) {
+      const f = ((time * 1.65 + k * 0.33 + i * 0.08) % 1);
+      const r = 0.06 + f * (houseLv >= 4 ? 1.35 : 1.05);
+      const y = topY + Math.sin(f * Math.PI) * (houseLv >= 4 ? 0.95 : 0.65) - f * (topY - 0.55);
+      mb.addEllipsoid(Math.cos(a) * r, Math.max(0.55, y), -5.8 + Math.sin(a) * r, 0.085, 0.095, 0.085, jetCol, 0, 0.72);
     }
   }
 }
@@ -1000,7 +1283,9 @@ export function buildFarmDynamicMesh({ farm, player, wardrobe, time, selectedTar
     else if (a.speciesId === 'bee') appendBeehive3D(mb, a, spec, time);
   }
 
-  // 4) 3D Herd Dog & Rotating Windmill Sails (when unlocked!)
+  // 4) Animated 3D Sprinklers (Garden Lv3+), Courtyard Fountain Jets (House Lv3+), Herd Dog & Windmill Sails!
+  appendGardenSprinklers3D(mb, farm.buildings?.garden || 1, time);
+  appendCourtyardFountainJets3D(mb, farm.buildings?.house || 1, time);
   if (farm.automations?.herd_dog) {
     appendHerdDog3D(mb, time);
   }
